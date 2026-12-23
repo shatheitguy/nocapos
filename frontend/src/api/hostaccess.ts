@@ -68,8 +68,13 @@ export interface DesktopState {
   health?: DesktopHealth;
 }
 
+/** How NoCapOS is used: the desktop and web access, the desktop only, or web only (no screen). */
+export type Usage = 'desktop-web' | 'desktop' | 'web';
+
 export interface HostAccess {
   native: boolean;
+  /** How NoCapOS is used, from the two switches below. */
+  usage?: Usage;
   /** This browser runs on the server itself. */
   client_local: boolean;
   remote: { supported: boolean; enabled: boolean; reason?: string };
@@ -85,6 +90,7 @@ export const hostAccessApi = {
   setDesktop: (enabled: boolean) => api<HostAccess>('/api/v1/system/desktop', { method: 'PUT', body: { enabled } }),
   setDesktopMode: (mode: DesktopMode) => api<HostAccess>('/api/v1/system/desktop', { method: 'PUT', body: { mode } }),
   setBootDetails: (enabled: boolean) => api<HostAccess>('/api/v1/system/boot-details', { method: 'PUT', body: { enabled } }),
+  setUsage: (mode: Usage, confirm = false) => api<HostAccess>('/api/v1/system/usage', { method: 'PUT', body: { mode, confirm } }),
   setAutologin: (enabled: boolean) => api<HostAccess>('/api/v1/system/desktop/autologin', { method: 'PUT', body: { enabled } }),
   /** Puts NoCap Desktop back on the screen (restarts the sign-in screen). */
   repairDesktop: () =>
