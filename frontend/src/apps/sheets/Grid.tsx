@@ -121,15 +121,19 @@ export const Grid = memo(function Grid(p: GridProps) {
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
+    // Whole rows or columns: only follow the other direction.
+    const wholeRows = p.sel.ac === 0 && p.sel.fc >= p.nCols - 1;
+    const wholeCols = p.sel.ar === 0 && p.sel.fr >= p.nRows - 1;
     const r = Math.min(p.sel.fr, p.nRows - 1);
     const c = Math.min(p.sel.fc, p.nCols - 1);
-    if (r >= F) {
+    if (r >= F && !wholeCols) {
       const top = r * ROW_H;
       const viewTop = el.scrollTop + F * ROW_H;
       const viewBottom = el.scrollTop + el.clientHeight - HEAD_H;
       if (top < viewTop) el.scrollTop = top - F * ROW_H;
       else if (top + ROW_H > viewBottom) el.scrollTop = top + ROW_H - el.clientHeight + HEAD_H;
     }
+    if (wholeRows) return;
     const left = xs[c];
     const right = xs[c + 1];
     const viewW = el.clientWidth - rowHeadW;

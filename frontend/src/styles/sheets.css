@@ -9,7 +9,9 @@
   --xs-head: color-mix(in srgb, var(--surface-2) 97%, var(--text) 3%);
   /* Headers and frozen rows cover cells scrolling under them, so they drop
      any see-through of the theme's surfaces. */
-  --xs-frozen-solid: var(--sheet-solid, var(--surface));
+  --xs-base: var(--sheet-solid, var(--surface));
+  /* Glass surfaces are slightly see-through: three layers make them solid. */
+  --xs-frozen-solid: linear-gradient(var(--xs-base), var(--xs-base)), linear-gradient(var(--xs-base), var(--xs-base)), var(--xs-base);
   --xs-head-solid: linear-gradient(var(--xs-head), var(--xs-head)), var(--xs-frozen-solid);
   --xs-line: color-mix(in srgb, var(--text) 11%, transparent);
   --xs-line-strong: color-mix(in srgb, var(--text) 20%, transparent);
