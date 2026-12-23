@@ -56,6 +56,10 @@ cat >"$WORK/auto/autoinstall.json" <<'JSON'
  "then":"poweroff"}
 JSON
 sed -i "s/ENCRYPT/$locked/" "$WORK/auto/autoinstall.json"
+# Locked: the unlock prompt comes before the boot splash, on the system
+# console, which is the last console= given; the screen's, so the test can
+# type the passphrase there (as a person would).
+[ "$locked" = true ] && sed -i 's/console=tty0 console=ttyS0,115200/console=ttyS0,115200 console=tty0/' "$WORK/auto/autoinstall.json"
 truncate -s 16M "$WORK/auto.img"
 mkfs.vfat -n NOCAPAUTO "$WORK/auto.img" >/dev/null
 mcopy -i "$WORK/auto.img" "$WORK/auto/autoinstall.json" ::autoinstall.json
