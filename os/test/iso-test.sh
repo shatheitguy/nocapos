@@ -94,7 +94,7 @@ trap stop_vm EXIT
 running() { [ -n "$QEMU_PID" ] && kill -0 "$QEMU_PID" 2>/dev/null; }
 
 qmp() {
-  python3 - "$WORK/qmp.sock" "$@" <<'PY'
+  timeout 30 python3 - "$WORK/qmp.sock" "$@" <<'PY'
 import json, socket, sys
 s = socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); f = s.makefile('rw')
 f.readline()
