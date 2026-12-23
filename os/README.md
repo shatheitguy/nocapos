@@ -7,7 +7,7 @@ device never runs apt and never compiles anything.
 
 | | |
 |---|---|
-| Targets | PC: x86_64 with UEFI. Raspberry Pi 4, 5, CM4, CM5 (arm64) |
+| Targets | PC: x86_64 (UEFI, or BIOS through the installer disc). Raspberry Pi 4, 5, CM4, CM5 (arm64) |
 | Base | Debian 13 from `snapshot.debian.org` (date in `config/snapshot.toml`), plus the security archive of the same date |
 | Build tool | Rugix Bakery `v0.9.5` (pinned by image digest in `run-bakery`) |
 | Updates | Rugix Ctrl `v1.4.0`: A/B system slots, trial boot, commit or automatic rollback |
@@ -96,8 +96,10 @@ bash os/scripts/build.sh bundle pc       # os/build/pc.rugixb + pc.hash
 - **armv7 (32-bit Pi 2/3)**: dropped for the image OS. Rugix's Pi boot flow
   needs the tryboot firmware of the Pi 4 and newer, and Debian's 32-bit Pi
   kernels lack Pi 5 support. 32-bit boards keep the script install.
-- **Legacy BIOS PCs**: not supported by the image (Rugix's PC boot flow is
-  UEFI). Every PC from the last decade boots UEFI.
+- **Legacy BIOS PCs**: the flashable PC image is UEFI only (Rugix's PC boot
+  flow). A drive installed from the installer disc also starts on BIOS: the
+  setup adds partition 7 (BIOS boot, sectors 34-2047) with GRUB's BIOS core,
+  which reads the same A/B selection on the startup partition.
 
 ## Boot
 
@@ -221,11 +223,12 @@ an update; `/etc` settings come back through `etc-sync`.
 1. Bump `VERSION` in a pull request and merge it. The Release workflow
    publishes the script-install files (tarballs, `install.sh`, APK) as
    before.
-2. Once the owner has tested the release's update, run "NoCapOS image
-   release" (`os-release.yml`) by hand. It builds the images from that tag (`os.yml` with `release: true`: both targets,
-   all QEMU tests), signs the bundles, and attaches:
-   - `nocapos-pc.img.xz`, `nocapos-pc-usb.img.xz` (USB stick with the setup),
-     `nocapos-pi.img.xz`;
+2. Run "NoCapOS image release" (`os-release.yml`) by hand. It builds the
+   images from that tag (`os.yml` with `release: true`: both targets, all
+   QEMU tests, including the installer disc's full install on UEFI and
+   BIOS), signs the bundles, and attaches:
+   - `nocapos-VERSION-amd64.iso` (the installer disc) and
+     `nocapos-VERSION-pi-arm64.img.xz`, each with a `.sha256` file;
    - `nocapos-pc.rugixb`, `nocapos-pi.rugixb` (update bundles);
    - `nocapos-os.json` (the update manifest);
    - `nocapos-<target>.packages.tsv` (what's inside).
@@ -237,7 +240,29 @@ release's images, run it again with `force`.
 
 ## The installer
 
-The PC USB stick (`nocapos-pc-usb.img.xz`, made by `scripts/make-usb.sh`) is
+### The installer disc
+
+`nocapos-VERSION-amd64.iso` (made by `scripts/make-iso.sh` from the PC
+image) is one hybrid ISO for UEFI and BIOS PCs: burn it, write it to a USB
+stick, or let a tool copy its files onto one. GRUB starts at once (Shift
+shows a menu with a safe-graphics entry); the disc's start-up
+(`iso/initramfs/nocaplive`, an initramfs-tools boot script) finds the disc,
+runs the system image from it (`nocapos/system.img`, with a scratch layer in
+memory) and marks it as the installer, so the same setup as on the USB stick
+opens. The setup writes the partitions from the disc's files
+(`config.img.gz`, `boot.img.gz`, `system.img`, the partition IDs in
+`layout.sfdisk`), plus the BIOS boot partition and boot code.
+
+Unattended install, for tests: a separate drive labelled `NOCAPAUTO` with an
+`autoinstall.json` (the setup's answers, naming the target drive, plus
+`boot_args` and `then`) installs without anyone at the screen
+(`backend/cmd/nocap-installer/auto.go`). `test/iso-test.sh` uses it in CI,
+with UEFI and with BIOS: install onto a blank drive, then the drive starts to
+the sign-in screen with NoCapOS answering.
+
+### The USB stick
+
+The PC USB stick image (made by `scripts/make-usb.sh`; tested in CI, not released) is
 the PC image plus a flag on its startup partition: instead of NoCapOS it
 starts `nocapos-installer.service` (`backend/cmd/nocap-installer`, on
 `127.0.0.1:8790` only) and a kiosk session (`cage` + `nocap-kiosk`, a
