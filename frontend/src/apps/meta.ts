@@ -208,6 +208,14 @@ const DEFS: Record<string, Omit<AppMeta, 'title'>> = {
     single: true,
     keywords: 'nocap notes sticky notes stickies brain dump memo jot todo to-do checklist list reminder',
   },
+  sheets: {
+    id: 'sheets',
+    icon: 'table',
+    tile: ['#22c55e', '#15803d'],
+    size: { w: 1180, h: 760 },
+    description: 'Spreadsheets with many tabs: open, edit and save .xlsx, .ods and CSV files',
+    keywords: 'sheets spreadsheet workbook xlsx xls ods csv table tabs formulas',
+  },
   // One note in a window of its own (moved, resized, kept open next to the
   // app). Opened from Sticky Notes, the desktop widget and reminders.
   note: {

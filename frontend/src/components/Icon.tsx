@@ -84,6 +84,7 @@ const paths: Record<string, string> = {
   brain: 'M9 4a3 3 0 0 0-3 3 3 3 0 0 0-1 5 3 3 0 0 0 2 4 2.5 2.5 0 0 0 5 .5V5a2 2 0 0 0-3-1zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 1 5 3 3 0 0 1-2 4 2.5 2.5 0 0 1-5 .5',
   pencil: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
   // Sticky Notes
+  table: 'M4 5h16v14H4zM4 10h16M4 14.5h16M9.5 5v14',
   stickyNote: 'M5 4h14v10l-6 6H5zM13 20v-6h6M8.5 9h7M8.5 12.5h4',
   bold: 'M7 4.5h6a3.75 3.75 0 0 1 0 7.5H7zM7 12h7a3.75 3.75 0 0 1 0 7.5H7z',
   italic: 'M10 4.5h8M6 19.5h8M14.5 4.5l-5 15',

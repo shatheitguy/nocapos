@@ -20,5 +20,6 @@
   "app.imageviewer": "Pic Viewer",
   "app.videoplayer": "Clip Player",
   "app.musicplayer": "Bop Box",
-  "app.logs": "Logs"
+  "app.logs": "Logs",
+  "app.sheets": "NoCap Sheets"
 }

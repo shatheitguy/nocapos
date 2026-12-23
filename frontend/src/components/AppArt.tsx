@@ -277,6 +277,26 @@ ICONS.notes = (g) => (
   </>
 );
 
+// Sheets: a green spreadsheet page with a header row and a highlighted cell.
+ICONS.sheets = (g) => (
+  <>
+    <defs>
+      {lin(g('page'), '#4ade80', '#15803d', 1, 1)}
+      {lin(g('head'), '#f0fdf4', '#bbf7d0')}
+    </defs>
+    <rect x="11" y="12" width="42" height="40" rx="6" fill={url(g('page'))} />
+    <path d="M11 18a6 6 0 0 1 6-6h30a6 6 0 0 1 6 6v5H11Z" fill={url(g('head'))} />
+    {[30, 37, 44].map((y) => (
+      <rect key={y} x="15" y={y - 1} width="34" height="1.6" rx=".8" fill="#fff" opacity=".45" />
+    ))}
+    {[24, 37].map((x) => (
+      <rect key={x} x={x} y="23" width="1.6" height="26" rx=".8" fill="#fff" opacity=".45" />
+    ))}
+    <rect x="26" y="31" width="10.5" height="5.5" rx="1.2" fill="#fff" />
+    {gloss('M11 18a6 6 0 0 1 6-6h30a6 6 0 0 1 6 6v2H11Z')}
+  </>
+);
+
 // A virtual machine's screen window wears Virtual Desk's icon.
 ICONS.vmscreen = ICONS.virtualdesk;
 ICONS.nocapdesktop = ICONS.remotedesktop;
@@ -303,6 +323,7 @@ const SHAPES: Record<string, () => ReactNode> = {
 };
 SHAPES.vmscreen = SHAPES.virtualdesk;
 SHAPES.notes = () => (<>{bg('#b3121a')}<rect x="20" y="12" width="30" height="30" rx="6" fill="#fecaca" opacity=".55" transform="rotate(8 35 27)" /><path d="M17 18h26a4 4 0 0 1 4 4v16l-10 10H17a4 4 0 0 1-4-4V22a4 4 0 0 1 4-4Z" fill="#ff5a5f" /><path d="M47 38h-6a4 4 0 0 0-4 4v6Z" fill="#7a0f12" opacity=".6" /><rect x="19" y="27" width="20" height="3.5" rx="1.75" fill="#fff" /><rect x="19" y="35" width="13" height="3.5" rx="1.75" fill="#fff" opacity=".7" /></>);
+SHAPES.sheets = () => (<>{bg('#15803d')}<rect x="12" y="14" width="40" height="36" rx="5" fill="#4ade80" /><rect x="12" y="14" width="40" height="9" rx="4" fill="#dcfce7" />{[30, 38].map((y) => <rect key={y} x="12" y={y} width="40" height="2" fill="#15803d" opacity=".35" />)}<rect x="25" y="23" width="2" height="27" fill="#15803d" opacity=".35" /><rect x="27" y="31" width="11" height="6" rx="1.5" fill="#fff" /></>);
 SHAPES.phone = () => (<>{bg('#0f766e')}<rect x="10" y="14" width="32" height="24" rx="4" fill="#5eead4" opacity=".7" /><rect x="34" y="20" width="19" height="31" rx="4" fill="#ccfbf1" /><rect x="40" y="46" width="7" height="2" rx="1" fill="#0f766e" /></>);
 SHAPES.shield = () => (<>{bg('#9b1015')}<path d="M32 12l17 6v11c0 11-7 19-17 23-10-4-17-12-17-23V18Z" fill="#ff5a5f" /><path d="m25 32 5 5 10-11" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" /></>);
 SHAPES.nocapdesktop = () => (<>{bg('#7a0f12')}<rect x="11" y="15" width="42" height="28" rx="4" fill="#e5383b" /><rect x="26" y="47" width="12" height="4" rx="2" fill="#fecaca" /></>);

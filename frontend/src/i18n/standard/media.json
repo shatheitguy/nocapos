@@ -64,5 +64,8 @@
   "media.m.nowPlaying": "Now playing",
   "media.m.queue": "Queue",
   "media.m.dragHint": "Click to play, drag to reorder",
-  "media.m.remove": "Remove from queue"
+  "media.m.remove": "Remove from queue",
+  "openwith.app.sheets": "Sheets",
+  "openwith.hint.sheets": "Edit every sheet, with formulas, filters and sorting",
+  "openwith.kind.sheet": "spreadsheets"
 }

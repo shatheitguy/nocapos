@@ -23,15 +23,16 @@ export const HANDLER_ICON: Record<HandlerId, IconName> = {
   quicklook: 'eye',
   browser: 'globe',
   archive: 'archiveBox',
+  sheets: 'table',
 };
 
-setAvailableHandlers(['photo', 'video', 'music', 'text', 'quicklook', 'browser', 'archive']);
+setAvailableHandlers(['photo', 'video', 'music', 'text', 'quicklook', 'browser', 'archive', 'sheets']);
 
 export const handlerName = (id: HandlerId) => tr(`openwith.app.${id}`);
 export const handlerHint = (id: HandlerId) => tr(`openwith.hint.${id}`);
 
 /** The apps that can open this file, best first. */
-export const appsFor = (name: string) => handlersFor(fileKind(name));
+export const appsFor = (name: string) => handlersFor(fileKind(name), name);
 
 /** The person's chosen app for this file type, if any. */
 export const defaultAppFor = (name: string) => defaultFor(name, fileKind(name), usePrefs.getState().openWith);
@@ -67,6 +68,9 @@ export function openWith(id: HandlerId, f: OpenTarget, extract?: () => void, opt
     case 'archive':
       if (extract) extract();
       return;
+    case 'sheets':
+      openApp('sheets', { title: f.name, props: { root: f.root, path: f.path }, key: `sheets:${key}` });
+      return;
     case 'browser': {
       // Open the tab now (browsers block tabs opened later), then point it at the file.
       const tab = window.open('about:blank', '_blank');
@@ -87,9 +91,10 @@ export function openWith(id: HandlerId, f: OpenTarget, extract?: () => void, opt
   }
 }
 
-/** The player app for a picture, clip or song (null for other files). */
-export function mediaHandler(name: string): 'photo' | 'video' | 'music' | null {
+/** The app of its own a file opens in: a player for pictures, clips and songs, Sheets for spreadsheets (null for other files). */
+export function mediaHandler(name: string): 'photo' | 'video' | 'music' | 'sheets' | null {
   const kind = fileKind(name);
+  if (kind === 'sheet' || appsFor(name)[0] === 'sheets') return 'sheets';
   return kind === 'image' ? 'photo' : kind === 'video' ? 'video' : kind === 'audio' ? 'music' : null;
 }
 

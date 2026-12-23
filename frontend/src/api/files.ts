@@ -229,7 +229,7 @@ export async function upload(root: string, dir: string, files: File[], onProgres
 
 // ---------- file kinds ----------
 
-export type FileKind = 'folder' | 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'code' | 'archive' | 'file';
+export type FileKind = 'folder' | 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'code' | 'archive' | 'sheet' | 'file';
 
 const EXT: Record<string, FileKind> = {};
 const add = (kind: FileKind, exts: string) => exts.split(' ').forEach((e) => (EXT[e] = kind));
@@ -240,6 +240,7 @@ add('pdf', 'pdf');
 add('text', 'txt md log csv ini conf cfg env rtf');
 add('code', 'json yaml yml toml xml html htm css js ts tsx jsx go py rs java c h cpp sh ps1 bat sql dockerfile svg');
 add('archive', 'zip tar gz tgz bz2 xz 7z rar zst');
+add('sheet', 'xlsx xlsm xls ods');
 
 export function fileKind(name: string, dir = false): FileKind {
   if (dir) return 'folder';

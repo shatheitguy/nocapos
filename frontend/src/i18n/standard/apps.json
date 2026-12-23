@@ -20,5 +20,6 @@
   "app.imageviewer": "Photo Viewer",
   "app.videoplayer": "Video Player",
   "app.musicplayer": "Music Player",
-  "app.logs": "Logs"
+  "app.logs": "Logs",
+  "app.sheets": "Sheets"
 }

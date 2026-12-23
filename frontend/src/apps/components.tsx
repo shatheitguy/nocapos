@@ -40,6 +40,7 @@ const LOADERS: Record<string, () => Promise<AppBody>> = {
   logs: () => import('./Logs').then((m) => m.Logs),
   phone: () => import('./Phone').then((m) => m.Phone),
   notes: () => import('./notes/Notes').then((m) => m.Notes),
+  sheets: () => import('./sheets/Sheets.tsx').then((m) => m.Sheets),
   note: () => import('./notes/Notes').then((m) => m.NoteWindow),
 };
 
