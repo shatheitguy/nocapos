@@ -7,7 +7,8 @@ manifest Glow Up reads, see backend/internal/osimage/manifest.go).
       [--min-from 0.13.0] [--notes notes.md] > nocapos-os.json
 
 --dir holds the release files: nocapos-<target>.rugixb (+ .hash and
-.signed markers) and nocapos-<target>.img.xz for each target.
+.signed markers), and the installer disc (nocapos-<version>-amd64.iso) and
+the Raspberry Pi image (nocapos-<version>-pi-arm64.img.xz).
 """
 import argparse
 import hashlib
@@ -58,7 +59,7 @@ def main():
             "bundle_hash": bundle_hash,
             "signed": os.path.exists(path + ".signed"),
         }
-        image = f"nocapos-{t}.img.xz"
+        image = {"pc": f"nocapos-{a.version}-amd64.iso", "pi": f"nocapos-{a.version}-pi-arm64.img.xz"}.get(t, f"nocapos-{t}.img.xz")
         if os.path.exists(os.path.join(a.dir, image)):
             entry["image"] = image
             entry["image_size"] = os.path.getsize(os.path.join(a.dir, image))

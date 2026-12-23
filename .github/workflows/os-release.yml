@@ -94,6 +94,26 @@ jobs:
           cd rel
           rm -f ./*.signed ./*.hash
           gh release upload "${{ needs.check.outputs.tag }}" --clobber ./*
+      - name: Release notes (how to install)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+          VER: ${{ needs.check.outputs.version }}
+        run: |
+          gh release view "$TAG" --json body -q .body >notes.md
+          if ! grep -q "nocapos-$VER-amd64.iso" notes.md; then
+            cat >>notes.md <<EOF
+
+          ### Install NoCapOS on a PC or a Raspberry Pi
+
+          - **PC (x86-64, UEFI or BIOS):** \`nocapos-$VER-amd64.iso\`. Write it to a USB stick (or a DVD), start the PC from it, and the NoCapOS setup installs onto the drive you choose. Updates then arrive as whole system images through Glow Up, with automatic rollback.
+          - **Raspberry Pi 4 and 5 (arm64):** \`nocapos-$VER-pi-arm64.img.xz\`. Flash it to the SD card, start the Pi, and open it in a browser to make your account.
+          - Each has a \`.sha256\` checksum file next to it.
+
+          The installer disc passed a full install test before it was attached: it started on UEFI and on BIOS, installed onto a blank drive, and the installed drive started to the NoCap sign-in screen with NoCapOS answering.
+          EOF
+            gh release edit "$TAG" --notes-file notes.md
+          fi
       - name: APT repository (release "apt")
         env:
           GH_TOKEN: ${{ github.token }}

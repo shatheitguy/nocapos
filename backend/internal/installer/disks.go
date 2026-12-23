@@ -5,6 +5,7 @@ package installer
 
 import (
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"sort"
 	"strconv"
@@ -344,7 +345,21 @@ func ParseSfdiskDump(dump string) SourceIDs {
 
 // SfdiskScript is the new partition table: Rugix's PC layout with the data
 // partition filling the rest of the disk, keeping the stick's IDs.
-func SfdiskScript(src SourceIDs) string {
+func SfdiskScript(src SourceIDs) string { return sfdiskScript(src, false) }
+
+// BIOS boot partition: partition 7, in the gap before partition 1 (sectors
+// 34-2047 of a disk with 512-byte sectors), holding GRUB's BIOS core image.
+// Its place is fixed: the boot code in the first sector names its sectors.
+const (
+	BIOSBootStart   = 34
+	BIOSBootSectors = 2014
+)
+
+// SfdiskScriptBIOS is SfdiskScript plus the BIOS boot partition, so the
+// drive also starts on PCs without UEFI (or with UEFI's legacy mode).
+func SfdiskScriptBIOS(src SourceIDs) string { return sfdiskScript(src, true) }
+
+func sfdiskScript(src SourceIDs, bios bool) string {
 	uuid := func(n int) string {
 		if u := src.UUIDs[n]; u != "" {
 			return ", uuid=" + u
@@ -355,15 +370,21 @@ func SfdiskScript(src SourceIDs) string {
 	if src.LabelID != "" {
 		lines = append(lines, "label-id: "+src.LabelID)
 	}
-	return strings.Join(append(lines,
+	if bios {
+		lines = append(lines, "first-lba: 34")
+	}
+	tail := []string{""}
+	if bios {
+		tail = []string{fmt.Sprintf("start=%d, size=%d, type=21686148-6449-6E6F-744E-656564454649, name=\"NoCapOS BIOS boot\"", BIOSBootStart, BIOSBootSectors), ""}
+	}
+	return strings.Join(append(append(lines,
 		"size=256MiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=\"NoCapOS startup\""+uuid(1),
 		"size=256MiB, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=\"NoCapOS boot A\""+uuid(2),
 		"size=256MiB, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=\"NoCapOS boot B\""+uuid(3),
 		"size=6GiB, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=\"NoCapOS system A\""+uuid(4),
 		"size=6GiB, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=\"NoCapOS system B\"",
-		"type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=\"NoCapOS data\"",
-		"",
-	), "\n")
+		"type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=\"NoCapOS data\""),
+		tail...), "\n")
 }
 
 // NewLayout is the "after" bar for a disk: startup, system, your stuff.

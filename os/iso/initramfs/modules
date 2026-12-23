@@ -1,0 +1,26 @@
+# Extra modules for the NoCapOS installer disc's start-up (initramfs).
+isofs
+udf
+squashfs
+overlay
+loop
+sr_mod
+cdrom
+vfat
+exfat
+nls_cp437
+nls_iso8859_1
+nls_utf8
+usb_storage
+uas
+sd_mod
+ahci
+ata_piix
+virtio_blk
+virtio_scsi
+virtio_pci
+nvme
+mmc_block
+sdhci_pci
+xhci_pci
+ehci_pci

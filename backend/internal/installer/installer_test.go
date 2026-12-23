@@ -1,6 +1,7 @@
 package installer
 
 import (
+	"compress/gzip"
 	"context"
 	"os"
 	"path/filepath"
@@ -181,5 +182,85 @@ func TestInstallSteps(t *testing.T) {
 	}
 	if err := in.Start(req); err == nil {
 		t.Error("a second install started")
+	}
+}
+
+func TestInstallFromMedia(t *testing.T) {
+	work := t.TempDir()
+	media := filepath.Join(work, "media")
+	_ = os.MkdirAll(media, 0o700)
+	dump := "label: gpt\nlabel-id: 0D3E1D2B-1111-4222-8333-944455556666\n\n/x1 : start=2048, size=524288, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, uuid=AAAAAAAA-0000-4000-8000-000000000001\n"
+	for name, body := range map[string]string{MediaLayout: dump, MediaConfig: "c", MediaBoot: "b", MediaSystem: "s", MediaBIOSMBR: strings.Repeat("m", 512), MediaBIOSCore: "core"} {
+		if err := os.WriteFile(filepath.Join(media, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !IsMedia(media) || IsMedia(work) {
+		t.Fatal("IsMedia")
+	}
+	var mu sync.Mutex
+	var cmds []string
+	var sfdiskIn string
+	run := func(ctx context.Context, stdin, name string, args ...string) (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		cmds = append(cmds, name+" "+strings.Join(args, " "))
+		if name == "sfdisk" && args[0] == "-d" {
+			t.Errorf("sfdisk -d run in media mode")
+		}
+		if name == "sfdisk" {
+			sfdiskIn = stdin
+		}
+		if name == "mount" {
+			return "", os.MkdirAll(args[len(args)-1], 0o700)
+		}
+		return "", nil
+	}
+	var copies []string
+	cp := func(ctx context.Context, src, dst string, progress func(done, total int64)) error {
+		copies = append(copies, filepath.Base(src)+">"+dst)
+		return nil
+	}
+	var mbr []byte
+	in := &Installer{Src: Source{Media: media}, Run: run, Copy: cp, Mounts: work,
+		SectorSize: func(string) int { return 512 }, WriteMBR: func(d string, b []byte) error { mbr = b; return nil }}
+	if err := in.Start(goodRequest()); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 400 && in.Progress().Running; i++ {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if p := in.Progress(); !p.Done || p.Error != "" {
+		t.Fatalf("progress %+v", p)
+	}
+	want := "config.img.gz>/dev/nvme0n1p1 boot.img.gz>/dev/nvme0n1p2 bios-core.img>/dev/nvme0n1p7 system.img>/dev/nvme0n1p4"
+	if strings.Join(copies, " ") != want {
+		t.Errorf("copies %v", copies)
+	}
+	if len(mbr) != 440 {
+		t.Errorf("mbr %d bytes", len(mbr))
+	}
+	if !strings.Contains(sfdiskIn, "first-lba: 34") || !strings.Contains(sfdiskIn, "start=34, size=2014, type=21686148") ||
+		!strings.Contains(sfdiskIn, "uuid=AAAAAAAA-0000-4000-8000-000000000001") || strings.Count(sfdiskIn, "type=") != 7 {
+		t.Errorf("layout:\n%s", sfdiskIn)
+	}
+}
+
+func TestCopyBlocksGzip(t *testing.T) {
+	dir := t.TempDir()
+	want := strings.Repeat("NoCapOS ", 1<<18)
+	var buf strings.Builder
+	zw := gzip.NewWriter(&buf)
+	_, _ = zw.Write([]byte(want))
+	_ = zw.Close()
+	src := filepath.Join(dir, "p.img.gz")
+	dst := filepath.Join(dir, "dst")
+	_ = os.WriteFile(src, []byte(buf.String()), 0o600)
+	_ = os.WriteFile(dst, nil, 0o600)
+	if err := CopyBlocks(context.Background(), src, dst, nil); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(dst); string(b) != want {
+		t.Errorf("copied %d bytes, want %d", len(b), len(want))
 	}
 }

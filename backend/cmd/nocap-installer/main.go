@@ -27,20 +27,28 @@ import (
 
 var version = "dev"
 
-// The installer's own mount points: the disk holding one is the USB stick.
-var bootMounts = []string{"/run/rugix/mounts/config", "/run/rugix/mounts/data"}
+// The installer's own mount points: the disk holding one is the USB stick
+// (or the installer disc, mounted by its start-up: os/iso/nocaplive).
+var bootMounts = []string{"/run/rugix/mounts/config", "/run/rugix/mounts/data", "/run/nocapos-live/medium"}
 
 func main() {
 	listen := flag.String("listen", "127.0.0.1:8790", "address to serve the setup on (loopback only)")
 	configImage := flag.String("config-image", "/run/rugix/mounts/data/nocapos-install/config.img", "the pristine startup partition")
 	demo := flag.Bool("demo", false, "made-up disks and a pretend install (for working on the screens)")
+	media := flag.String("media", "/run/nocapos-live/medium/nocapos", "the installer disc's NoCapOS folder (used when present)")
+	answers := flag.String("answers", "/run/nocapos-live/autoinstall.json", "unattended install: the answers (used when present)")
 	flag.Parse()
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	if host, _, err := net.SplitHostPort(*listen); err != nil || !(host == "127.0.0.1" || host == "::1" || host == "localhost") {
 		log.Error("the installer only listens on this machine (loopback)", "listen", *listen)
 		os.Exit(2)
 	}
-	s := &server{log: log, inst: installer.New(installer.Source{ConfigImage: *configImage}), list: listDisks}
+	src := installer.Source{ConfigImage: *configImage}
+	if installer.IsMedia(*media) {
+		src.Media = *media
+		log.Info("installing from the installer disc", "media", *media)
+	}
+	s := &server{log: log, inst: installer.New(src), list: listDisks}
 	if *demo {
 		s.inst, s.list = demoInstaller(), demoDisks
 		log.Warn("demo mode: nothing is written to any disk")
@@ -55,6 +63,11 @@ func main() {
 		_ = srv.Shutdown(sctx)
 	}()
 	log.Info("NoCapOS installer ready", "version", version, "listen", *listen)
+	if !*demo {
+		if _, err := os.Stat(*answers); err == nil {
+			go s.autoInstall(ctx, *answers)
+		}
+	}
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Error("installer", "err", err)
 		os.Exit(1)

@@ -1,6 +1,8 @@
 package installer
 
 import (
+	"bufio"
+	"compress/gzip"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -9,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -57,11 +60,35 @@ type Progress struct {
 	RecoveryKey string `json:"recovery_key,omitempty"`
 }
 
-// Source is where the installer copies NoCapOS from: the USB stick.
+// Source is where the installer copies NoCapOS from: the USB stick, or the
+// installer disc (ISO), whose files hold the same partitions.
 type Source struct {
 	Disk string // the stick
 	// ConfigImage: the pristine startup partition (made by os/scripts/make-usb.sh).
 	ConfigImage string
+	// Media: the disc's NoCapOS folder (made by os/scripts/make-iso.sh). When
+	// set, Disk and ConfigImage aren't used: the partitions come from files.
+	Media string
+}
+
+// Files in Source.Media.
+const (
+	MediaLayout   = "layout.sfdisk" // sfdisk -d of the system image: partition IDs
+	MediaConfig   = "config.img.gz" // the startup partition (gzip)
+	MediaBoot     = "boot.img.gz"   // boot partition A: kernel, initrd (gzip)
+	MediaSystem   = "system.img"    // system partition A (squashfs)
+	MediaBIOSMBR  = "bios-mbr.bin"  // GRUB's boot code for the first sector
+	MediaBIOSCore = "bios-core.img" // GRUB's BIOS core image (partition 7)
+)
+
+// IsMedia reports whether dir holds an installer disc's files.
+func IsMedia(dir string) bool {
+	for _, f := range []string{MediaLayout, MediaConfig, MediaBoot, MediaSystem} {
+		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
+			return false
+		}
+	}
+	return true
 }
 
 // Runner runs a command (replaced in tests).
@@ -93,6 +120,10 @@ type Installer struct {
 	Run    Runner
 	Copy   func(ctx context.Context, src, dst string, progress func(done, total int64)) error
 	Mounts string // where target partitions are mounted while working
+	// SectorSize: the disk's logical sector size (BIOS boot needs 512).
+	SectorSize func(disk string) int
+	// WriteMBR writes GRUB's boot code into the disk's first sector.
+	WriteMBR func(disk string, code []byte) error
 
 	mu   sync.Mutex
 	prog Progress
@@ -100,7 +131,7 @@ type Installer struct {
 
 // New returns an installer copying from src.
 func New(src Source) *Installer {
-	return &Installer{Src: src, Run: Exec, Copy: CopyBlocks, Mounts: "/run/nocap-installer"}
+	return &Installer{Src: src, Run: Exec, Copy: CopyBlocks, Mounts: "/run/nocap-installer", SectorSize: SectorSize, WriteMBR: WriteMBR}
 }
 
 // Progress returns where the install is.
@@ -182,6 +213,18 @@ func (in *Installer) install(ctx context.Context, req Request) (string, error) {
 	disk := req.Disk
 	p := func(n int) string { return PartPath(disk, n) }
 	src := func(n int) string { return PartPath(in.Src.Disk, n) }
+	srcConfig, srcBoot, srcSystem := in.Src.ConfigImage, src(2), src(4)
+	var biosMBR []byte
+	biosCore := ""
+	if m := in.Src.Media; m != "" {
+		srcConfig, srcBoot, srcSystem = filepath.Join(m, MediaConfig), filepath.Join(m, MediaBoot), filepath.Join(m, MediaSystem)
+		// BIOS boot: only with the disc's GRUB files and 512-byte sectors.
+		if b, err := os.ReadFile(filepath.Join(m, MediaBIOSMBR)); err == nil && len(b) >= 440 {
+			if _, err := os.Stat(filepath.Join(m, MediaBIOSCore)); err == nil && (in.SectorSize == nil || in.SectorSize(disk) == 512) {
+				biosMBR, biosCore = b[:440], filepath.Join(m, MediaBIOSCore)
+			}
+		}
+	}
 
 	// ---- prepare: nothing of the old disk stays
 	in.set(StepPrepare, 1)
@@ -193,11 +236,23 @@ func (in *Installer) install(ctx context.Context, req Request) (string, error) {
 		return "", err
 	}
 	// The stick's partition IDs: the boot files name the system partition by its ID.
-	dump, err := r(ctx, "", "sfdisk", "-d", in.Src.Disk)
+	var dump string
+	var err error
+	if in.Src.Media != "" {
+		var b []byte
+		b, err = os.ReadFile(filepath.Join(in.Src.Media, MediaLayout))
+		dump = string(b)
+	} else {
+		dump, err = r(ctx, "", "sfdisk", "-d", in.Src.Disk)
+	}
 	if err != nil {
 		return "", err
 	}
-	if _, err := r(ctx, SfdiskScript(ParseSfdiskDump(dump)), "sfdisk", "--wipe", "always", "--wipe-partitions", "always", disk); err != nil {
+	script := SfdiskScript(ParseSfdiskDump(dump))
+	if biosCore != "" {
+		script = SfdiskScriptBIOS(ParseSfdiskDump(dump))
+	}
+	if _, err := r(ctx, script, "sfdisk", "--wipe", "always", "--wipe-partitions", "always", disk); err != nil {
 		return "", err
 	}
 	_, _ = r(ctx, "", "partprobe", disk)
@@ -206,11 +261,19 @@ func (in *Installer) install(ctx context.Context, req Request) (string, error) {
 
 	// ---- startup: the pristine startup partition, then the boot files
 	in.set(StepStartup, 4)
-	if err := in.Copy(ctx, in.Src.ConfigImage, p(1), nil); err != nil {
+	if err := in.Copy(ctx, srcConfig, p(1), nil); err != nil {
 		return "", fmt.Errorf("writing the startup files: %w", err)
 	}
-	if err := in.Copy(ctx, src(2), p(2), nil); err != nil {
+	if err := in.Copy(ctx, srcBoot, p(2), nil); err != nil {
 		return "", fmt.Errorf("writing the boot files: %w", err)
+	}
+	if biosCore != "" {
+		if err := in.Copy(ctx, biosCore, p(7), nil); err != nil {
+			return "", fmt.Errorf("writing the BIOS startup files: %w", err)
+		}
+		if err := in.WriteMBR(disk, biosMBR); err != nil {
+			return "", fmt.Errorf("writing the BIOS startup code: %w", err)
+		}
 	}
 	// The layout is complete already: Rugix mustn't lay it out again.
 	cfgMnt := filepath.Join(in.Mounts, "startup")
@@ -231,7 +294,7 @@ func (in *Installer) install(ctx context.Context, req Request) (string, error) {
 
 	// ---- the system (most of the time)
 	in.set(StepSystem, 8)
-	err = in.Copy(ctx, src(4), p(4), func(done, total int64) {
+	err = in.Copy(ctx, srcSystem, p(4), func(done, total int64) {
 		if total > 0 {
 			in.set(StepSystem, 8+int(80*done/total))
 		}
@@ -329,6 +392,15 @@ func CopyBlocks(ctx context.Context, src, dst string, progress func(done, total 
 	if _, err := in.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
+	var rd io.Reader = in
+	if strings.HasSuffix(src, ".gz") {
+		zr, err := gzip.NewReader(bufio.NewReaderSize(in, 1<<20))
+		if err != nil {
+			return err
+		}
+		defer zr.Close()
+		rd, total = zr, 0
+	}
 	out, err := os.OpenFile(dst, os.O_WRONLY, 0)
 	if err != nil {
 		return err
@@ -341,7 +413,10 @@ func CopyBlocks(ctx context.Context, src, dst string, progress func(done, total 
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		n, rerr := in.Read(buf)
+		n, rerr := io.ReadFull(rd, buf)
+		if rerr == io.ErrUnexpectedEOF {
+			rerr = io.EOF
+		}
 		if n > 0 {
 			if _, err := out.Write(buf[:n]); err != nil {
 				return err
@@ -365,6 +440,72 @@ func CopyBlocks(ctx context.Context, src, dst string, progress func(done, total 
 	if progress != nil {
 		progress(done, total)
 	}
+	return nil
+}
+
+// SectorSize is a disk's logical sector size (512 when unknown).
+func SectorSize(disk string) int {
+	if p, err := filepath.EvalSymlinks(disk); err == nil {
+		disk = p
+	}
+	b, err := os.ReadFile("/sys/class/block/" + filepath.Base(disk) + "/queue/logical_block_size")
+	if err != nil {
+		return 512
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil || n <= 0 {
+		return 512
+	}
+	return n
+}
+
+// WriteMBR writes boot code (at most 440 bytes) at the start of a disk,
+// leaving its disk signature and partition table alone.
+func WriteMBR(disk string, code []byte) error {
+	if len(code) > 440 {
+		code = code[:440]
+	}
+	f, err := os.OpenFile(disk, os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	if _, err := f.WriteAt(code, 0); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+// AddBootArgs adds kernel arguments to the installed drive's boot entries
+// (boot partition A's grub.cfg), e.g. a serial console for tests.
+func (in *Installer) AddBootArgs(ctx context.Context, disk, args string) error {
+	mnt := filepath.Join(in.Mounts, "boot")
+	if err := os.MkdirAll(mnt, 0o700); err != nil {
+		return err
+	}
+	if _, err := in.Run(ctx, "", "mount", PartPath(disk, 2), mnt); err != nil {
+		return err
+	}
+	defer func() { _, _ = in.Run(ctx, "", "umount", mnt) }()
+	cfg := filepath.Join(mnt, "grub.cfg")
+	b, err := os.ReadFile(cfg)
+	if err != nil {
+		return err
+	}
+	lines := strings.Split(string(b), "\n")
+	for i, l := range lines {
+		if strings.HasPrefix(strings.TrimSpace(l), "linux ") {
+			lines[i] = l + " " + args
+		}
+	}
+	if err := os.WriteFile(cfg, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
+		return err
+	}
+	_, _ = in.Run(ctx, "", "sync")
 	return nil
 }
 

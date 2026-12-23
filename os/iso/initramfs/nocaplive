@@ -1,0 +1,102 @@
+# NoCapOS installer disc: the start-up (initramfs-tools boot script, chosen
+# with boot=nocaplive). It finds the disc (a CD/DVD drive, a USB stick the
+# ISO was written to, or a stick a tool copied the ISO's files onto), runs
+# the NoCapOS system image from it with a scratch layer in memory, and marks
+# the system as the installer, so it starts the full-screen setup.
+#
+# Kernel arguments:
+#   nocapos.medium=ID   the disc's ID (its nocapos/medium-id file)
+# A separate drive labelled NOCAPAUTO with autoinstall.json on it starts an
+# unattended install (automated tests; see cmd/nocap-installer/auto.go).
+# shellcheck shell=sh
+# quiet, rootmnt and the helpers (panic, wait_for_udev, log_*) come from
+# the initramfs's init.
+# shellcheck disable=SC2154
+
+# busybox's mount: it finds the filesystem type itself and sets up loop
+# devices (the minimal mount of the start-up does neither).
+bbmount() {
+	if command -v busybox >/dev/null 2>&1; then busybox mount "$@"; else mount "$@"; fi
+}
+bbumount() {
+	if command -v busybox >/dev/null 2>&1; then busybox umount "$@"; else umount "$@"; fi
+}
+
+nocaplive_try() {
+	dev="$1"
+	bbmount -r "$dev" /run/nocapos-live/medium 2>/dev/null || return 1
+	if [ -f /run/nocapos-live/medium/nocapos/system.img ] &&
+		{ [ -z "$NOCAP_MEDIUM" ] || [ "$(cat /run/nocapos-live/medium/nocapos/medium-id 2>/dev/null)" = "$NOCAP_MEDIUM" ]; }; then
+		return 0
+	fi
+	bbumount /run/nocapos-live/medium 2>/dev/null
+	return 1
+}
+
+nocaplive_devices() {
+	# CD/DVD drives first, then whole disks and their partitions.
+	for d in /dev/sr* /dev/sd* /dev/vd* /dev/nvme*n* /dev/mmcblk* /dev/xvd*; do
+		[ -b "$d" ] && echo "$d"
+	done
+}
+
+mountroot() {
+	NOCAP_MEDIUM=""
+	for x in $(cat /proc/cmdline); do
+		case "$x" in
+		nocapos.medium=*) NOCAP_MEDIUM="${x#nocapos.medium=}" ;;
+		esac
+	done
+
+	[ "$quiet" != "y" ] && log_begin_msg "Looking for the NoCapOS installer"
+	for m in isofs udf squashfs overlay loop sr_mod cdrom vfat exfat nls_cp437 nls_iso8859_1 nls_utf8 \
+		usb_storage uas sd_mod ahci ata_piix virtio_blk virtio_scsi nvme mmc_block sdhci_pci xhci_pci ehci_pci; do
+		modprobe -q "$m" 2>/dev/null
+	done
+	wait_for_udev 10
+
+	mkdir -p /run/nocapos-live/medium /run/nocapos-live/system /run/nocapos-live/rw
+	found=""
+	i=0
+	while [ "$i" -lt 60 ]; do
+		for d in $(nocaplive_devices); do
+			if nocaplive_try "$d"; then
+				found="$d"
+				break 2
+			fi
+		done
+		sleep 1
+		i=$((i + 1))
+	done
+	[ -n "$found" ] || panic "The NoCapOS installer couldn't find its disc or USB stick. Plug it in again and restart."
+	echo "nocaplive: the installer runs from $found" >/dev/kmsg
+
+	# The system, read-only, with a scratch layer in memory on top.
+	bbmount -r -t squashfs -o loop /run/nocapos-live/medium/nocapos/system.img /run/nocapos-live/system ||
+		panic "The NoCapOS installer couldn't open its system image (the disc may be damaged)."
+	bbmount -t tmpfs -o mode=0755,size=75% tmpfs /run/nocapos-live/rw
+	mkdir -p /run/nocapos-live/rw/upper /run/nocapos-live/rw/work
+	bbmount -t overlay -o lowerdir=/run/nocapos-live/system,upperdir=/run/nocapos-live/rw/upper,workdir=/run/nocapos-live/rw/work \
+		overlay "${rootmnt}" || panic "The NoCapOS installer couldn't start its system."
+
+	# Start the setup, not NoCapOS (the same flag the USB stick carries).
+	mkdir -p /run/rugix/mounts/config
+	echo "NoCapOS installer disc" >/run/rugix/mounts/config/nocapos-installer
+
+	# Unattended install (tests only): answers on a drive labelled NOCAPAUTO.
+	if command -v blkid >/dev/null 2>&1; then
+		auto="$(blkid -l -t LABEL=NOCAPAUTO -o device 2>/dev/null)"
+		if [ -n "$auto" ]; then
+			mkdir -p /run/nocapos-live/auto
+			if bbmount -r "$auto" /run/nocapos-live/auto 2>/dev/null; then
+				if [ -f /run/nocapos-live/auto/autoinstall.json ]; then
+					cp /run/nocapos-live/auto/autoinstall.json /run/nocapos-live/autoinstall.json
+					chmod 600 /run/nocapos-live/autoinstall.json
+					echo "nocaplive: unattended install answers found on $auto" >/dev/kmsg
+				fi
+				bbumount /run/nocapos-live/auto
+			fi
+		fi
+	fi
+	[ "$quiet" != "y" ] && log_end_msg
+}

@@ -5,7 +5,7 @@ name: NoCapOS image
 # rollback test. See os/README.md.
 on:
   pull_request:
-    paths: ['os/**', '.github/workflows/os.yml']
+    paths: ['os/**', '.github/workflows/os.yml', 'backend/cmd/nocap-installer/**', 'backend/internal/installer/**']
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -44,7 +44,8 @@ jobs:
       - name: shellcheck
         run: |
           shellcheck -S warning -x -s bash os/run-bakery os/scripts/*.sh os/packaging/build-debs.sh os/test/*.sh \
-            os/recipes/*/steps/*.sh
+            os/recipes/*/steps/*.sh os/iso/initramfs/build-initrd.sh
+          shellcheck -S warning -s sh os/iso/initramfs/nocaplive
           shellcheck -S warning -s sh os/packaging/nocapos-image/root/usr/lib/nocapos/* \
             os/packaging/nocapos-image/root/etc/rugix/hooks/boot/post-init/*
       - name: etc-sync account merge
@@ -54,7 +55,7 @@ jobs:
     name: PC image (x86_64) + QEMU test
     needs: lists
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 355
     env:
       VERSION: ${{ inputs.version }}
     steps:
@@ -94,7 +95,8 @@ jobs:
           ls -la os/build/debs/amd64
 
       - name: Layer cache
-        uses: actions/cache@v4
+        id: layers
+        uses: actions/cache/restore@v4
         with:
           path: os/.rugix/layers
           key: rugix-pc-${{ hashFiles('os/rugix-bakery.toml', 'os/layers/**', 'os/recipes/**', 'os/packages/**', 'os/config/**', 'os/scripts/resolve-packages.sh') }}
@@ -109,36 +111,81 @@ jobs:
         run: bash os/scripts/signing.sh root
 
       - name: Build PC image and bundle
+        id: pcimage
         run: |
           bash os/scripts/build.sh image pc
           bash os/scripts/build.sh bundle pc
 
+      # Saved as soon as the image is built, so a failing test later doesn't
+      # make the next run build every layer again.
+      - name: Save the layer cache
+        if: always() && steps.pcimage.outcome == 'success' && steps.layers.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: os/.rugix/layers
+          key: ${{ steps.layers.outputs.cache-primary-key }}
+
+      - name: Installer disc (ISO, UEFI + BIOS)
+        id: iso
+        run: |
+          bash os/scripts/make-iso.sh os/build/pc.img os/build/nocapos.iso
+          ls -la os/build/nocapos.iso
+
       - name: Build the test images
+        id: testimages
         run: |
           bash os/scripts/build.sh test-key
           bash os/scripts/build.sh image pc-test
           bash os/scripts/build.sh bundle pc-test-next
           bash os/scripts/build.sh bundle pc-test-broken
 
-      - name: QEMU test (boot, NoCapOS on :443/:80, A->B update, rollback)
+      - name: QEMU, OVMF, KVM
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq qemu-system-x86 ovmf >/dev/null
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils ovmf mtools dosfstools swtpm swtpm-tools >/dev/null
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          bash os/test/qemu-test.sh
+          ls -la /dev/kvm || echo "no KVM: the tests run emulated"
+
+      # The installer disc, end to end: it boots, installs by itself onto a
+      # blank drive, and the installed drive boots to the NoCap sign-in with
+      # NoCapOS answering. Once with UEFI, once with BIOS.
+      - name: Installer disc test, UEFI (boot, install, first start)
+        id: iso_uefi
+        if: always() && steps.iso.outcome == 'success'
+        timeout-minutes: 90
+        run: bash os/test/iso-test.sh os/build/nocapos.iso uefi
+
+      - name: Installer disc test, BIOS (boot, install, first start)
+        id: iso_bios
+        if: always() && steps.iso.outcome == 'success'
+        timeout-minutes: 90
+        run: bash os/test/iso-test.sh os/build/nocapos.iso bios
+
+      - name: QEMU test (boot, NoCapOS on :443/:80, A->B update, rollback)
+        id: qemu
+        if: always() && steps.testimages.outcome == 'success'
+        timeout-minutes: 60
+        run: bash os/test/qemu-test.sh
 
       - name: Installer test in QEMU (USB stick, setup, install, first start)
-        run: |
-          sudo apt-get install -y -qq mtools swtpm swtpm-tools >/dev/null
-          bash os/test/installer-test.sh
+        id: stick
+        if: always() && steps.testimages.outcome == 'success'
+        timeout-minutes: 75
+        run: bash os/test/installer-test.sh
 
-      - name: Installer screenshots
+      - name: Test logs and screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: installer-screenshots
-          path: os/build/screenshots/
+          name: os-pc-test-logs
+          path: |
+            os/build/screenshots/
+            os/build/iso-*/serial-*.log
+            os/build/iso-*/target.sfdisk
+            os/build/iso-*/auto/autoinstall.json
+            os/build/qemu/serial*.log
+            os/build/qemu-installer/serial*.log
           if-no-files-found: ignore
           retention-days: 30
 
@@ -148,6 +195,7 @@ jobs:
           {
             echo "### PC image sizes"
             bash os/scripts/build.sh sizes
+            [ -f os/build/nocapos.iso ] && echo "| nocapos.iso (installer disc) | $(du -h --apparent-size os/build/nocapos.iso | cut -f1) ($(($(stat -c %s os/build/nocapos.iso) / 1048576)) MiB) |"
             echo
             echo "System (squashfs) and what's inside:"
             bash os/scripts/image-report.sh os/build/pc.img || true
@@ -157,6 +205,7 @@ jobs:
         if: failure()
         run: tail -n 300 os/build/qemu/serial.log || true
 
+      # Only on a tested build: every test above passed.
       - name: Release files
         if: inputs.release
         env:
@@ -169,6 +218,7 @@ jobs:
         with:
           name: os-pc
           path: os/build/release/
+          compression-level: 0
           retention-days: 7
 
       - name: NoCapOS packages for the APT repository
@@ -177,6 +227,16 @@ jobs:
         with:
           name: debs-amd64
           path: os/build/debs/amd64/
+          retention-days: 7
+
+      # A manual run can keep the installer disc for trying it out.
+      - name: Installer disc (artifact)
+        if: success() && github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nocapos-installer-iso
+          path: os/build/nocapos.iso
+          compression-level: 0
           retention-days: 7
 
   pi:
@@ -239,6 +299,9 @@ jobs:
         run: |
           bash os/scripts/build.sh image pi
           bash os/scripts/build.sh bundle pi
+
+      - name: Raspberry Pi image checks (partitions, boot files, NoCapOS inside)
+        run: bash os/test/pi-check.sh os/build/pi.img
 
       - name: Sizes
         if: always()
