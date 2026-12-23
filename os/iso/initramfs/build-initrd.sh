@@ -10,7 +10,7 @@ apt-get update -qq
 apt-get install -y -qq --no-install-recommends initramfs-tools busybox udev kmod cpio zstd util-linux >/dev/null
 install -m 0644 /cfg/nocaplive /etc/initramfs-tools/scripts/nocaplive
 grep -v '^#' /cfg/modules >>/etc/initramfs-tools/modules
-sed -i 's/^MODULES=.*/MODULES=most/; s/^COMPRESS=.*/COMPRESS=zstd/' /etc/initramfs-tools/initramfs.conf
+sed -i 's/^MODULES=.*/MODULES=most/; s/^COMPRESS=.*/COMPRESS=gzip/' /etc/initramfs-tools/initramfs.conf
 sed -i 's/^#\?BUSYBOX=.*/BUSYBOX=y/' /etc/initramfs-tools/initramfs.conf
 # blkid (util-linux) for the unattended-install drive.
 cat >/etc/initramfs-tools/hooks/nocaplive <<'HOOK'

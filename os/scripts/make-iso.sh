@@ -84,14 +84,20 @@ if [ -z "$kernel" ]; then
   for k in "$tmp/root/boot/vmlinuz-$kver" "$tmp/root/boot/vmlinuz"; do [ -f "$k" ] && { kernel="$k"; break; }; done
 fi
 [ -n "$kernel" ] || { echo "no kernel found" >&2; exit 1; }
+mkdir -p "$tmp/bootcfg"
+sudo sh -c "cp $tmp/boot/config-* $tmp/bootcfg/ 2>/dev/null" || true
 sudo cp "$kernel" "$tree/nocapos/vmlinuz"
 sudo chown "$(id -u):$(id -g)" "$tree/nocapos/vmlinuz"
 sudo umount "$tmp/boot"
 echo "kernel $kver ($(basename "$kernel"))"
 
 echo "==> Start-up for the disc (initramfs)"
-docker run --rm -v "$tmp/root/usr/lib/modules:/usr/lib/modules:ro" -v "$OS/iso/initramfs:/cfg:ro" -v "$tmp/initrd:/out" \
-  debian:trixie bash /cfg/build-initrd.sh "$kver" /out/initrd.img
+# The kernel's build configuration, when the image has it (mkinitramfs
+# checks the compression against it).
+mkdir -p "$tmp/kboot"
+for c in "$tmp/root/boot/config-$kver" "$tmp/bootcfg/config-$kver"; do [ -f "$c" ] && cp "$c" "$tmp/kboot/"; done
+docker run --rm -v "$tmp/root/usr/lib/modules:/usr/lib/modules:ro" -v "$tmp/kboot:/boot:ro" -v "$OS/iso/initramfs:/cfg:ro" \
+  -v "$tmp/initrd:/out" debian:trixie bash /cfg/build-initrd.sh "$kver" /out/initrd.img
 sudo cp "$tmp/initrd/initrd.img" "$tree/nocapos/initrd.img"
 sudo chown "$(id -u):$(id -g)" "$tree/nocapos/initrd.img"
 
