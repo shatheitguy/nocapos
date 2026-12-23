@@ -52,7 +52,7 @@ cat >"$WORK/auto/autoinstall.json" <<'JSON'
 {"disk":"/dev/disk/by-id/virtio-nocap-target","encrypt":ENCRYPT,"use_tpm":false,"passphrase":"nocap-test-passphrase",
  "account":{"full_name":"Test Person","username":"tester","password":"Correct-Horse-9"},
  "hostname":"nocap-iso-test","timezone":"Asia/Dubai","keyboard":"us","language":"en","usage":"desktop-web",
- "boot_args":"console=tty0 console=ttyS0,115200 systemd.show_status=1 rugix.init.quiet=false",
+ "boot_args":"console=tty0 console=ttyS0,115200 loglevel=6 systemd.show_status=1 rugix.init.quiet=false",
  "then":"poweroff"}
 JSON
 sed -i "s/ENCRYPT/$locked/" "$WORK/auto/autoinstall.json"

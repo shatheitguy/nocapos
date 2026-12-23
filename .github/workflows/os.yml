@@ -192,9 +192,6 @@ jobs:
     needs: pc
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    # uefi-locked ("Lock my drive" with a passphrase) is informational for
-    # now: it doesn't block a release.
-    continue-on-error: ${{ matrix.firmware == 'uefi-locked' }}
     strategy:
       fail-fast: false
       matrix:
@@ -214,7 +211,12 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           ls -la /dev/kvm || echo "no KVM: the test runs emulated"
+      # uefi-locked ("Lock my drive" with a passphrase) is informational for
+      # now: it doesn't block a release.
       - name: Boot the disc, install, start the installed drive
+        continue-on-error: ${{ matrix.firmware == 'uefi-locked' }}
+        env:
+          INSTALL_TIMEOUT: ${{ matrix.firmware == 'uefi-locked' && '1200' || '3600' }}
         run: bash os/test/iso-test.sh os/build/nocapos.iso ${{ matrix.firmware }}
       - name: Serial logs and screenshots
         if: always()
