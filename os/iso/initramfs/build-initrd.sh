@@ -24,5 +24,6 @@ chmod 755 /etc/initramfs-tools/hooks/nocaplive
 mkinitramfs -o "$out" "$kver"
 ls -la "$out"
 # What went in: the boot script, busybox, blkid, the disc's modules.
-lsinitramfs "$out" | grep -E 'scripts/nocaplive|bin/busybox|sbin/blkid|/(isofs|squashfs|overlay|loop|sr_mod|virtio_blk|ahci)\.ko' || true
-lsinitramfs "$out" | grep -q 'scripts/nocaplive' || { echo "the boot script isn't in the initramfs" >&2; exit 1; }
+lsinitramfs "$out" >/tmp/initrd.list
+grep -E 'scripts/nocaplive|bin/busybox|sbin/blkid|/(isofs|squashfs|overlay|loop|sr_mod|virtio_blk|ahci)\.ko' /tmp/initrd.list || true
+grep -q 'scripts/nocaplive' /tmp/initrd.list || { echo "the boot script isn't in the initramfs" >&2; exit 1; }
