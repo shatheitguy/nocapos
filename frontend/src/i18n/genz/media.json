@@ -64,5 +64,8 @@
   "media.m.nowPlaying": "On rotation",
   "media.m.queue": "Queue",
   "media.m.dragHint": "Tap to play, drag to shuffle it around",
-  "media.m.remove": "Drop from queue"
+  "media.m.remove": "Drop from queue",
+  "openwith.app.sheets": "NoCap Sheets",
+  "openwith.hint.sheets": "Every tab, formulas, filters and sorting",
+  "openwith.kind.sheet": "spreadsheets"
 }

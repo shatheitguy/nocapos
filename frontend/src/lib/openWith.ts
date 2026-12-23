@@ -2,7 +2,7 @@
 // default per file type. Pure (no DOM, no network), so it is tested on its own.
 import type { FileKind } from '../api/files';
 
-export type HandlerId = 'photo' | 'video' | 'music' | 'text' | 'quicklook' | 'browser' | 'archive';
+export type HandlerId = 'photo' | 'video' | 'music' | 'text' | 'quicklook' | 'browser' | 'archive' | 'sheets';
 
 /** Every app, in the order offered for each kind (the first one is the usual choice). */
 const BY_KIND: Record<FileKind, HandlerId[]> = {
@@ -13,6 +13,7 @@ const BY_KIND: Record<FileKind, HandlerId[]> = {
   text: ['text', 'quicklook', 'browser'],
   code: ['text', 'quicklook'],
   archive: ['archive', 'text'],
+  sheet: ['sheets', 'quicklook'],
   file: ['text'],
   folder: [],
 };
@@ -33,15 +34,19 @@ export function extOf(name: string): string {
 /** The key a default is saved under: the extension, or the kind for files without one. */
 export const typeKey = (name: string, kind: FileKind) => extOf(name) || `:${kind}`;
 
-/** The apps that can open a file, best first. */
-export function handlersFor(kind: FileKind): HandlerId[] {
-  return (BY_KIND[kind] ?? []).filter((h) => !available || available.has(h));
+/** Text files that are really tables: Sheets opens them first. */
+const TABLE_TEXT = new Set(['csv', 'tsv']);
+
+/** The apps that can open a file, best first (`name` lets CSV files go to Sheets). */
+export function handlersFor(kind: FileKind, name?: string): HandlerId[] {
+  const list = name && kind === 'text' && TABLE_TEXT.has(extOf(name)) ? (['sheets', ...BY_KIND.text] as HandlerId[]) : (BY_KIND[kind] ?? []);
+  return list.filter((h) => !available || available.has(h));
 }
 
 /** The person's chosen app for this file, if they picked one and it can still open it. */
 export function defaultFor(name: string, kind: FileKind, prefs: Record<string, string>): HandlerId | null {
   const id = prefs[typeKey(name, kind)] as HandlerId | undefined;
-  return id && handlersFor(kind).includes(id) ? id : null;
+  return id && handlersFor(kind, name).includes(id) ? id : null;
 }
 
 /** The saved defaults with one choice added (or removed when `id` is null). */

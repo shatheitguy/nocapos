@@ -22,6 +22,7 @@ import './users.css';
 import './shield.css';
 import './phone.css';
 import './notes.css';
+import './sheets.css';
 import '../themes.css';
 import '../glass.css';
 // After the themes: Photos is always dark glass and keeps its own button styles.

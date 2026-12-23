@@ -141,6 +141,7 @@ const KIND_NOUN: Record<FileKind, string> = {
   text: 'document',
   code: 'source',
   archive: 'archive',
+  sheet: 'spreadsheet',
   file: 'file',
 };
 
