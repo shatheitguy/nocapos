@@ -186,6 +186,12 @@ until curl -fsk --max-time 5 "https://127.0.0.1:$HTTPS_PORT/healthz" 2>/dev/null
   [ "$t" -lt "$BOOT_TIMEOUT" ] || { shot 02-installed-timeout >/dev/null; fail "NoCapOS doesn't answer on the installed drive (https)"; }
 done
 echo "NoCapOS answers over https after about $t s"
+# systemd breaks an ordering loop by dropping a job at random (once it was
+# udev, and the screen stayed black): there must be none.
+if grep -a -q "Found ordering cycle" "$WORK/serial-installed.log"; then
+  grep -a "ordering cycle\|Found dependency\|deleted to break" "$WORK/serial-installed.log" | head -n 30
+  fail "the installed system has a systemd ordering loop"
+fi
 code="$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 "http://127.0.0.1:$HTTP_PORT/")" || true
 echo "http (port 80): $code"
 [ -n "$code" ] && [ "$code" != 000 ] || fail "NoCapOS doesn't answer on port 80"
