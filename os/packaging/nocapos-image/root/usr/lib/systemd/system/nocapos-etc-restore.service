@@ -2,7 +2,12 @@
 Description=NoCapOS: put this machine's settings back (if the boot hook didn't)
 Documentation=https://github.com/shatheitguy/nocapos/blob/main/os/README.md
 DefaultDependencies=no
-After=local-fs.target
+# Not after local-fs.target: that made an ordering loop with the sign-in
+# screen's boot splash (sysusers -> local-fs -> zfs -> cryptsetup ->
+# plymouth -> udev -> sysusers), and systemd broke it by dropping udev at
+# random, leaving a black screen. The saved settings are a Rugix bind mount
+# that is there before systemd starts.
+After=systemd-remount-fs.service
 Before=sysinit.target systemd-sysusers.service nocapos-etc-save.service
 # The Rugix boot hook normally did it already, before systemd started.
 ConditionPathExists=!/etc/.nocapos-etc-restored

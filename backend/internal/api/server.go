@@ -282,6 +282,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("PUT /api/v1/system/remote-access", s.admin(s.remoteAccessSet))
 	// Remote login (SSH): the switch (admin) and each person's keys.
 	s.sshRoutes(mux)
+	mux.Handle("PUT /api/v1/system/usage", s.admin(s.usageSet))
 	mux.Handle("PUT /api/v1/system/desktop", s.admin(s.desktopSet))
 	mux.Handle("PUT /api/v1/system/desktop/autologin", s.admin(s.desktopAutologinSet))
 	mux.Handle("PUT /api/v1/system/boot-details", s.admin(s.bootDetailsSet))

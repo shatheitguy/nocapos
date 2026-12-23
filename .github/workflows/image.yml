@@ -1,5 +1,8 @@
 name: OS images
 
+# Legacy: the earlier Debian live images, by hand only. Releases get their
+# installer disc and Raspberry Pi image from the image-based NoCapOS
+# (os.yml, attached by os-release.yml).
 # Builds the NoCapOS OS images from this checkout's NoCapOS bundle (built
 # here exactly as the release workflow builds it, NoCap Desktop's native
 # programs included), so an image can be tried before its release:
@@ -23,8 +26,6 @@ on:
         type: boolean
         required: false
         default: false
-  release:
-    types: [published]
 
 permissions:
   contents: read
