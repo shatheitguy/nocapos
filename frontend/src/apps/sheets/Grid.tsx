@@ -167,21 +167,24 @@ export const Grid = memo(function Grid(p: GridProps) {
   };
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('.sh-editor, .sh-filter-btn, .sh-resize')) return;
+    if ((e.target as HTMLElement).closest('.xs-editor, .xs-filter-btn, .xs-resize')) return;
     if (e.button === 2) return;
     const h = hit(e.clientX, e.clientY);
-    p.keysRef.current?.focus({ preventScroll: true });
     if (e.pointerType === 'touch') {
+      p.keysRef.current?.focus({ preventScroll: true });
       touch.current = { x: e.clientX, y: e.clientY, t: Date.now(), r: h.r, c: h.c, last: 0 };
       return;
     }
     if (h.kind === 'corner') {
+      p.keysRef.current?.focus({ preventScroll: true });
       p.onSel({ ar: 0, ac: 0, fr: p.nRows - 1, fc: p.nCols - 1 });
       return;
     }
     e.preventDefault();
     const box = { r1: h.r, c1: h.c, r2: h.r, c2: h.c };
     const pick = h.kind === 'cell' && !!p.onPick?.(box, false);
+    // Picking a reference keeps typing in the edit box; otherwise the grid takes the keys.
+    if (!pick) p.keysRef.current?.focus({ preventScroll: true });
     if (!pick) {
       if (e.shiftKey) p.onSel(selFor(h.kind, { r: p.sel.ar, c: p.sel.ac }, h));
       else p.onSel(selFor(h.kind, h, h));
@@ -249,13 +252,13 @@ export const Grid = memo(function Grid(p: GridProps) {
   };
 
   const onDoubleClick = (e: RMouseEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('.sh-editor, .sh-filter-btn, .sh-resize')) return;
+    if ((e.target as HTMLElement).closest('.xs-editor, .xs-filter-btn, .xs-resize')) return;
     const h = hit(e.clientX, e.clientY);
     if (h.kind === 'cell') p.onEdit(h.r, h.c);
   };
 
   const onContextMenu = (e: RMouseEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('.sh-editor')) return;
+    if ((e.target as HTMLElement).closest('.xs-editor')) return;
     e.preventDefault();
     const h = hit(e.clientX, e.clientY);
     const b = selBox(p.sel);
@@ -327,12 +330,12 @@ export const Grid = memo(function Grid(p: GridProps) {
         const filterBtn = p.filterRow === r;
         if (!v && !filterBtn) continue;
         out.push(
-          <div key={`${r}:${c}`} className={`sh-cell ${v?.cls ?? ''} ${filterBtn ? 'has-filter' : ''}`} style={{ left: rowHeadW + xs[c], top, width: xs[c + 1] - xs[c] }} title={v?.title}>
+          <div key={`${r}:${c}`} className={`xs-cell ${v?.cls ?? ''} ${filterBtn ? 'has-filter' : ''}`} style={{ left: rowHeadW + xs[c], top, width: xs[c + 1] - xs[c] }} title={v?.title}>
             {v?.text}
             {filterBtn && (
               <button
                 type="button"
-                className={`sh-filter-btn ${p.filtered.has(c) ? 'on' : ''}`}
+                className={`xs-filter-btn ${p.filtered.has(c) ? 'on' : ''}`}
                 aria-label={p.label}
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => p.onFilter(c, (e.currentTarget as HTMLElement).getBoundingClientRect())}
@@ -349,9 +352,10 @@ export const Grid = memo(function Grid(p: GridProps) {
     return out;
   };
 
-  const vlines = (height: number) => {
+  const vlines = (height: number, r1: number, r2: number) => {
     const out: ReactNode[] = [];
-    for (let c = firstCol; c <= lastCol; c++) out.push(<div key={`v${c}`} className="sh-vline" style={{ left: rowHeadW + xs[c + 1] - 1, height }} />);
+    for (let r = r1; r <= r2; r++) out.push(<div key={`h${r}`} className="xs-hline" style={{ top: HEAD_H + (r + 1) * ROW_H - 1, width: totalW }} />);
+    for (let c = firstCol; c <= lastCol; c++) out.push(<div key={`v${c}`} className="xs-vline" style={{ left: rowHeadW + xs[c + 1] - 1, height }} />);
     return out;
   };
 
@@ -367,12 +371,12 @@ export const Grid = memo(function Grid(p: GridProps) {
     const r1 = Math.max(box.r1, lo);
     const r2 = Math.min(box.r2, hi);
     const out: ReactNode[] = [];
-    if (r1 <= r2 && (box.r1 !== box.r2 || box.c1 !== box.c2)) out.push(<div key="sel" className="sh-sel" style={rect(r1, r2, box.c1, box.c2)} />);
-    if (p.sel.ar >= lo && p.sel.ar <= hi) out.push(<div key="act" className="sh-active" style={rect(p.sel.ar, p.sel.ar, p.sel.ac, p.sel.ac)} />);
+    if (r1 <= r2 && (box.r1 !== box.r2 || box.c1 !== box.c2)) out.push(<div key="sel" className="xs-sel" style={rect(r1, r2, box.c1, box.c2)} />);
+    if (p.sel.ar >= lo && p.sel.ar <= hi) out.push(<div key="act" className="xs-active" style={rect(p.sel.ar, p.sel.ar, p.sel.ac, p.sel.ac)} />);
     for (const [i, m] of (p.marks ?? []).entries()) {
       const a = Math.max(m.r1, lo);
       const b = Math.min(m.r2, hi, p.nRows - 1);
-      if (a <= b && m.c1 < p.nCols) out.push(<div key={`m${i}`} className="sh-mark" style={{ ...rect(a, b, m.c1, Math.min(m.c2, p.nCols - 1)), borderColor: m.color, background: `color-mix(in srgb, ${m.color} 10%, transparent)` }} />);
+      if (a <= b && m.c1 < p.nCols) out.push(<div key={`m${i}`} className="xs-mark" style={{ ...rect(a, b, m.c1, Math.min(m.c2, p.nCols - 1)), borderColor: m.color, background: `color-mix(in srgb, ${m.color} 10%, transparent)` }} />);
     }
     return out;
   };
@@ -382,7 +386,7 @@ export const Grid = memo(function Grid(p: GridProps) {
     if (!ed || ed.r < lo || ed.r > hi) return null;
     const r = rect(ed.r, ed.r, ed.c, ed.c);
     return (
-      <div className="sh-editor" style={{ left: r.left, top: r.top, minWidth: r.width, minHeight: r.height, maxWidth: Math.max(r.width, 520) }}>
+      <div className="xs-editor" style={{ left: r.left, top: r.top, minWidth: r.width, minHeight: r.height, maxWidth: Math.max(r.width, 520) }}>
         {ed.el}
       </div>
     );
@@ -393,9 +397,9 @@ export const Grid = memo(function Grid(p: GridProps) {
     const on = c >= box.c1 && c <= box.c2;
     const full = box.r1 === 0 && box.r2 === p.nRows - 1;
     colHeads.push(
-      <div key={c} className={`sh-colhead ${on ? (full ? 'full' : 'on') : ''}`} style={{ left: rowHeadW + xs[c], width: xs[c + 1] - xs[c] }}>
+      <div key={c} className={`xs-colhead ${on ? (full ? 'full' : 'on') : ''}`} style={{ left: rowHeadW + xs[c], width: xs[c + 1] - xs[c] }}>
         {colName(c)}
-        <span className="sh-resize" onPointerDown={(e) => startResize(e, c)} onDoubleClick={() => p.onAutoFit(c)} />
+        <span className="xs-resize" onPointerDown={(e) => startResize(e, c)} onDoubleClick={() => p.onAutoFit(c)} />
       </div>,
     );
   }
@@ -403,7 +407,7 @@ export const Grid = memo(function Grid(p: GridProps) {
     const on = r >= box.r1 && r <= box.r2;
     const full = box.c1 === 0 && box.c2 === p.nCols - 1;
     return (
-      <div key={r} className={`sh-rowhead ${on ? (full ? 'full' : 'on') : ''}`} style={{ top: HEAD_H + r * ROW_H, width: rowHeadW }}>
+      <div key={r} className={`xs-rowhead ${on ? (full ? 'full' : 'on') : ''}`} style={{ top: HEAD_H + r * ROW_H, width: rowHeadW }}>
         {p.rowLabel(r)}
       </div>
     );
@@ -416,17 +420,17 @@ export const Grid = memo(function Grid(p: GridProps) {
   const onInput = (e: FormEvent<HTMLTextAreaElement>) => {
     if (composing.current) return;
     const ta = e.currentTarget;
-    if (ta.value) {
-      p.keys.onType(ta.value);
-      ta.value = '';
-    }
+    const text = ta.value;
+    ta.value = '';
+    // A line break or tab that slipped in (Enter in another field) isn't typing.
+    if (text && !/^[\r\n\t]+$/.test(text)) p.keys.onType(text);
   };
 
   return (
-    <div className="sh-gridwrap">
+    <div className="xs-gridwrap">
       <textarea
         ref={p.keysRef}
-        className="sh-keys"
+        className="xs-keys"
         aria-label={p.label}
         autoComplete="off"
         autoCorrect="off"
@@ -449,7 +453,7 @@ export const Grid = memo(function Grid(p: GridProps) {
       />
       <div
         ref={scroller}
-        className="sh-scroll"
+        className="xs-scroll"
         onScroll={onScroll}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -458,28 +462,28 @@ export const Grid = memo(function Grid(p: GridProps) {
         onDoubleClick={onDoubleClick}
         onContextMenu={onContextMenu}
       >
-        <div className="sh-inner" style={{ width: totalW, height: totalH }}>
-          <div className="sh-top" style={{ width: totalW }}>
-            <div className="sh-colheads" style={{ width: totalW }}>
+        <div className="xs-inner" style={{ width: totalW, height: totalH }}>
+          <div className="xs-top" style={{ width: totalW }}>
+            <div className="xs-colheads" style={{ width: totalW }}>
               {colHeads}
             </div>
             {F > 0 && (
-              <div className="sh-frozen" style={{ width: totalW, height: HEAD_H + F * ROW_H }}>
+              <div className="xs-frozen" style={{ width: totalW, height: HEAD_H + F * ROW_H }}>
                 {cellsFor(0, F - 1)}
-                {vlines(HEAD_H + F * ROW_H)}
+                {vlines(HEAD_H + F * ROW_H, 0, F - 2)}
                 {selection(0, F - 1)}
                 {editorAt(0, F - 1)}
               </div>
             )}
-            <div className="sh-corner-layer" style={{ height: 0 }}>
-              <div className="sh-corner" style={{ width: rowHeadW }} />
+            <div className="xs-corner-layer" style={{ height: 0 }}>
+              <div className="xs-corner" style={{ width: rowHeadW }} />
               {frozenHeads}
             </div>
           </div>
-          <div className="sh-left">{bodyHeads}</div>
-          <div className="sh-body">
+          <div className="xs-left">{bodyHeads}</div>
+          <div className="xs-body">
             {cellsFor(firstRow, lastRow)}
-            {vlines(totalH)}
+            {vlines(totalH, firstRow, lastRow)}
             {selection(F, p.nRows - 1)}
             {editorAt(F, p.nRows - 1)}
           </div>

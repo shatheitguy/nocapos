@@ -263,7 +263,7 @@ export function Sheets({ win }: { win: WinState }) {
         const book = await openBytes(data, baseName(path));
         // Only .xlsx files are saved back in place; others get a .xlsx next to them.
         const inPlace = /\.xlsx$/i.test(path);
-        showBook(book, baseName(path), inPlace ? { root, path } : null, inPlace);
+        showBook(book, baseName(path), inPlace ? { root, path } : null, true);
         if (!inPlace) setPendingHome({ root, path: joinPath(parentPath(path), `${stem(baseName(path))}.xlsx`) });
         setStatus('idle');
       } catch (e) {
@@ -452,7 +452,11 @@ export function Sheets({ win }: { win: WinState }) {
       const caret = input?.selectionStart ?? e.text.length;
       const span = pickSpan.current;
       const before = e.text.slice(0, span ? span.s : caret);
-      if (!span && !/[=(,;+\-*/^&<>:\s]$/.test(before)) return false;
+      if (!span && !/[=(,;+\-*/^&<>:\s]$/.test(before)) {
+        // A finished formula: clicking elsewhere enters it.
+        finishEdit(null);
+        return false;
+      }
       const a = rowAt(b.r1);
       const z = rowAt(b.r2);
       const ref = `${colName(b.c1)}${a + 1}${b.r1 !== b.r2 || b.c1 !== b.c2 ? `:${colName(b.c2)}${z + 1}` : ''}`;
@@ -468,7 +472,7 @@ export function Sheets({ win }: { win: WinState }) {
       });
       return true;
     },
-    [rowAt],
+    [rowAt, finishEdit],
   );
 
   // ---------- clipboard ----------
@@ -1020,6 +1024,14 @@ export function Sheets({ win }: { win: WinState }) {
 
   const pageRows = 20;
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    // An edit is still going (a formula being pointed at cells): its keys go to the edit box.
+    const ed = latest.current.edit;
+    if (ed) {
+      const input = ed.from === 'bar' ? barRef.current : editorRef.current;
+      if (['Enter', 'Tab', 'Escape'].includes(e.key)) return editorKeys(e);
+      if (!e.ctrlKey && !e.metaKey && e.key.length > 1) input?.focus({ preventScroll: true });
+      return;
+    }
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key;
     if (mod && !e.altKey) {
@@ -1140,7 +1152,7 @@ export function Sheets({ win }: { win: WinState }) {
 
   // Keep keyboard focus on the grid when the app opens.
   useEffect(() => {
-    if (status === 'idle') keysRef.current?.focus({ preventScroll: true });
+    if (status === 'idle' && !latest.current.edit) keysRef.current?.focus({ preventScroll: true });
   }, [status, activeId]);
 
   // ---------- the edit box ----------
@@ -1162,7 +1174,7 @@ export function Sheets({ win }: { win: WinState }) {
           el: (
             <textarea
               ref={editorRef}
-              className={`sh-edit ${formulaWarn ? 'warn' : ''}`}
+              className={`xs-edit ${formulaWarn ? 'warn' : ''}`}
               value={edit.text}
               rows={Math.min(8, edit.text.split('\n').length)}
               spellCheck={false}
@@ -1176,7 +1188,7 @@ export function Sheets({ win }: { win: WinState }) {
                 // Clicking another cell while typing a formula keeps the edit going.
                 const to = e.relatedTarget as HTMLElement | null;
                 if (to === keysRef.current && latest.current.edit?.text.startsWith('=')) return;
-                if (to && (to.closest('.sh-tabbar') || to === barRef.current)) return;
+                if (to && (to.closest('.xs-tabbar') || to === barRef.current)) return;
                 if (latest.current.edit) finishEdit(null);
               }}
             />
@@ -1235,12 +1247,12 @@ export function Sheets({ win }: { win: WinState }) {
   const fmt = (n: number) => (Math.abs(n) >= 1e15 ? n.toExponential(4) : Number(n.toFixed(4)).toLocaleString());
   const statusEl = (
     <>
-      {rowMap && <span className="sh-stat">{t('sheets.status.shown', { n: rowMap.length - headerRow - 1, total: Math.max(used.rows - headerRow - 1, 0) })}</span>}
+      {rowMap && <span className="xs-stat">{t('sheets.status.shown', { n: rowMap.length - headerRow - 1, total: Math.max(used.rows - headerRow - 1, 0) })}</span>}
       {stats && (
         <>
-          {stats.count > 0 && <span className="sh-stat">{t('sheets.status.sum', { n: fmt(stats.sum) })}</span>}
-          {stats.count > 0 && <span className="sh-stat">{t('sheets.status.avg', { n: fmt(stats.sum / stats.count) })}</span>}
-          <span className="sh-stat">{t('sheets.status.count', { n: stats.filled })}</span>
+          {stats.count > 0 && <span className="xs-stat">{t('sheets.status.sum', { n: fmt(stats.sum) })}</span>}
+          {stats.count > 0 && <span className="xs-stat">{t('sheets.status.avg', { n: fmt(stats.sum / stats.count) })}</span>}
+          <span className="xs-stat">{t('sheets.status.count', { n: stats.filled })}</span>
         </>
       )}
     </>
@@ -1269,15 +1281,15 @@ export function Sheets({ win }: { win: WinState }) {
 
   if (status === 'loading' && wantPath) {
     return (
-      <div className="sh-app sh-loading">
-        <span className="sh-spinner" />
+      <div className="xs-app xs-loading">
+        <span className="xs-spinner" />
         <p>{t('sheets.opening', { name: baseName(wantPath) })}</p>
       </div>
     );
   }
   if (loadError && wantPath && !home && !dirty) {
     return (
-      <div className="sh-app sh-loading">
+      <div className="xs-app xs-loading">
         <Icon name="alert" size={28} />
         <p>{t('sheets.toast.openFail')}</p>
         <p className="muted small">{loadError}</p>
@@ -1289,20 +1301,20 @@ export function Sheets({ win }: { win: WinState }) {
   }
 
   return (
-    <div className="sh-app" ref={rootRef}>
-      <div className="sh-toolbar" role="toolbar">
-        <button type="button" className="ghost small sh-file-btn" onClick={(e) => fileMenu(e.currentTarget.getBoundingClientRect().left, e.currentTarget.getBoundingClientRect().bottom + 4)}>
+    <div className="xs-app" ref={rootRef}>
+      <div className="xs-toolbar" role="toolbar">
+        <button type="button" className="ghost small xs-file-btn" onClick={(e) => fileMenu(e.currentTarget.getBoundingClientRect().left, e.currentTarget.getBoundingClientRect().bottom + 4)}>
           <Icon name="menu" size={15} /> {t('sheets.menu.file')}
         </button>
-        <span className="sh-sep" />
+        <span className="xs-sep" />
         <button type="button" className="ghost icon" title={`${t('sheets.undo')} (${MOD}Z)`} aria-label={t('sheets.undo')} disabled={!doc.past.length} onClick={undo}>
           <Icon name="undo" size={15} />
         </button>
         <button type="button" className="ghost icon flip" title={`${t('sheets.redo')} (${MOD}Y)`} aria-label={t('sheets.redo')} disabled={!doc.future.length} onClick={redo}>
           <Icon name="undo" size={15} />
         </button>
-        <span className="sh-sep" />
-        <select className="sh-format" value={curFormat} aria-label={t('sheets.format.label')} onChange={(e) => setFormat(FORMATS.find((f) => f.key === e.target.value)?.z)}>
+        <span className="xs-sep" />
+        <select className="xs-format" value={curFormat} aria-label={t('sheets.format.label')} onChange={(e) => setFormat(FORMATS.find((f) => f.key === e.target.value)?.z)}>
           {FORMATS.map((f) => (
             <option key={f.key} value={f.key}>
               {t(`sheets.format.${f.key}`)}
@@ -1310,7 +1322,7 @@ export function Sheets({ win }: { win: WinState }) {
           ))}
           {curFormat === 'custom' && <option value="custom">{activeCell?.z}</option>}
         </select>
-        <span className="sh-sep" />
+        <span className="xs-sep" />
         <button type="button" className="ghost icon" title={t('sheets.sortAsc')} aria-label={t('sheets.sortAsc')} onClick={() => sortBy(sel.ac, true)}>
           <Icon name="arrowUp" size={15} />
         </button>
@@ -1348,14 +1360,14 @@ export function Sheets({ win }: { win: WinState }) {
         </button>
         <span className="spacer" />
         {saveLabel && (
-          <button type="button" className={`sh-save-state ${status} ${dirty ? 'dirty' : ''}`} onClick={save} title={t('sheets.menu.save')}>
+          <button type="button" className={`xs-save-state ${status} ${dirty ? 'dirty' : ''}`} onClick={save} title={t('sheets.menu.save')}>
             <Icon name={status === 'error' ? 'alert' : dirty ? 'save' : 'check'} size={13} /> {saveLabel}
           </button>
         )}
       </div>
-      <div className="sh-bar">
+      <div className="xs-bar">
         <input
-          className="sh-addr"
+          className="xs-addr"
           aria-label={t('sheets.addr')}
           value={addrDraft ?? addrText}
           onFocus={(e) => {
@@ -1367,6 +1379,7 @@ export function Sheets({ win }: { win: WinState }) {
           onKeyDown={(e) => {
             e.stopPropagation();
             if (e.key === 'Enter') {
+              e.preventDefault();
               jumpTo(e.currentTarget.value);
               setAddrDraft(null);
             } else if (e.key === 'Escape') {
@@ -1375,10 +1388,10 @@ export function Sheets({ win }: { win: WinState }) {
             }
           }}
         />
-        <span className="sh-fx">fx</span>
+        <span className="xs-fx">fx</span>
         <textarea
           ref={barRef}
-          className={`sh-formula ${formulaWarn ? 'warn' : ''}`}
+          className={`xs-formula ${formulaWarn ? 'warn' : ''}`}
           aria-label={t('sheets.formulaBar')}
           rows={1}
           spellCheck={false}
@@ -1397,17 +1410,17 @@ export function Sheets({ win }: { win: WinState }) {
           onBlur={(e) => {
             const to = e.relatedTarget as HTMLElement | null;
             if (to === keysRef.current && latest.current.edit?.text.startsWith('=')) return;
-            if (to && to.closest('.sh-tabbar')) return;
+            if (to && to.closest('.xs-tabbar')) return;
             if (latest.current.edit?.from === 'bar') finishEdit(null);
           }}
         />
         {formulaWarn && (
-          <span className="sh-warn" title={formulaWarn}>
+          <span className="xs-warn" title={formulaWarn}>
             <Icon name="alert" size={14} />
           </span>
         )}
       </div>
-      <div className="sh-main">
+      <div className="xs-main">
         <Grid
           nRows={nRows}
           nCols={nCols}
@@ -1443,7 +1456,12 @@ export function Sheets({ win }: { win: WinState }) {
               const text = e.clipboardData.getData('text/plain');
               if (text) pasteText(text);
             },
-            onType: (text) => startEdit(text),
+            onType: (text) => {
+              // Keys typed faster than the edit box appears join the edit.
+              const cur = latest.current.edit;
+              if (cur) setEdit({ ...cur, text: cur.text + text });
+              else startEdit(text);
+            },
           }}
           keysRef={keysRef}
           reveal={reveal}
@@ -1473,11 +1491,12 @@ export function Sheets({ win }: { win: WinState }) {
         active={si}
         onPick={(i) => {
           if (wb.sheets[i].id === activeId) return;
+          const cur = latest.current.edit;
+          if (cur && !cur.text.startsWith('=')) finishEdit(null);
           setActiveId(wb.sheets[i].id);
-          if (!latest.current.edit?.text.startsWith('=')) {
-            if (latest.current.edit) finishEdit(null);
-            setSelState(sel0);
-          } else setSelState(sel0);
+          setSelState(sel0);
+          // Typing a formula: it carries on in the formula bar while cells on this sheet are picked.
+          if (cur?.text.startsWith('=')) setEdit({ ...cur, from: 'bar' });
         }}
         onAdd={addTab}
         onRename={renameTab}
@@ -1564,7 +1583,7 @@ export function Sheets({ win }: { win: WinState }) {
       )}
       {printing && <PrintView title={printing.title} rows={printing.rows} onDone={() => setPrinting(null)} />}
       {extOf(title) !== 'xlsx' && pendingHome && dirty && (
-        <div className="sh-banner">
+        <div className="xs-banner">
           <Icon name="info" size={14} /> {t('sheets.convertHint', { name: baseName(pendingHome.path) })}
           <button type="button" className="small" onClick={save}>
             {t('sheets.menu.save')}
@@ -1599,7 +1618,7 @@ function RenamePrompt({ name, onSubmit, onClose }: { name: string; onSubmit: (n:
           {t('sheets.tab.name')}
           <input autoFocus value={v} maxLength={31} onChange={(e) => (setV(e.target.value), setErr(null))} onFocus={(e) => e.currentTarget.select()} />
         </label>
-        {err && <p className="sh-err small">{err}</p>}
+        {err && <p className="xs-err small">{err}</p>}
         <div className="dialog-actions">
           <button type="button" className="ghost" onClick={onClose}>
             {t('common.cancel')}

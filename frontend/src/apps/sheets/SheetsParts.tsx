@@ -43,7 +43,7 @@ export function TabBar({
 
   // Keep the active tab in view.
   useEffect(() => {
-    const el = strip.current?.querySelector<HTMLElement>('.sh-tab.on');
+    const el = strip.current?.querySelector<HTMLElement>('.xs-tab.on');
     el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [active, sheets.length]);
 
@@ -74,14 +74,14 @@ export function TabBar({
   };
 
   return (
-    <div className="sh-tabbar">
-      <button type="button" className="sh-tab-add" onClick={onAdd} title={t('sheets.tab.add')} aria-label={t('sheets.tab.add')}>
+    <div className="xs-tabbar">
+      <button type="button" className="xs-tab-add" onClick={onAdd} title={t('sheets.tab.add')} aria-label={t('sheets.tab.add')}>
         <Icon name="plus" size={15} />
       </button>
-      <div className="sh-tabs" ref={strip} role="tablist">
+      <div className="xs-tabs" ref={strip} role="tablist">
         {sheets.map((s, i) =>
           renaming === i ? (
-            <span key={s.id} className="sh-tab on editing">
+            <span key={s.id} className="xs-tab on editing">
               <input
                 autoFocus
                 value={draft}
@@ -101,7 +101,7 @@ export function TabBar({
                   else if (e.key === 'Escape') finish(false);
                 }}
               />
-              {problem && <span className="sh-tab-problem">{problem}</span>}
+              {problem && <span className="xs-tab-problem">{problem}</span>}
             </span>
           ) : (
             <button
@@ -109,7 +109,7 @@ export function TabBar({
               type="button"
               role="tab"
               aria-selected={i === active}
-              className={`sh-tab ${i === active ? 'on' : ''} ${s.hidden ? 'hidden-sheet' : ''} ${over === i ? 'drop' : ''}`}
+              className={`xs-tab ${i === active ? 'on' : ''} ${s.hidden ? 'hidden-sheet' : ''} ${over === i ? 'drop' : ''}`}
               draggable
               onDragStart={(e) => {
                 dragFrom.current = i;
@@ -139,7 +139,7 @@ export function TabBar({
               {s.name}
               {i === active && (
                 <span
-                  className="sh-tab-more"
+                  className="xs-tab-more"
                   role="button"
                   tabIndex={-1}
                   aria-label={t('sheets.tab.menu')}
@@ -156,7 +156,7 @@ export function TabBar({
           ),
         )}
       </div>
-      <div className="sh-status">{status}</div>
+      <div className="xs-status">{status}</div>
     </div>
   );
 }
@@ -239,7 +239,7 @@ export function FilterPopup({
   return (
     <div
       ref={box}
-      className="sh-popup sh-filter"
+      className="xs-popup xs-filter"
       style={{ left: pos.x, top: pos.y }}
       role="dialog"
       aria-label={title}
@@ -249,8 +249,8 @@ export function FilterPopup({
         if (e.key === 'Enter') apply();
       }}
     >
-      <div className="sh-popup-title">{title}</div>
-      <div className="sh-filter-sort">
+      <div className="xs-popup-title">{title}</div>
+      <div className="xs-filter-sort">
         <button type="button" className="ghost small" onClick={() => onSort(true)}>
           <Icon name="arrowUp" size={13} /> {t('sheets.sortAsc')}
         </button>
@@ -259,7 +259,7 @@ export function FilterPopup({
         </button>
       </div>
       <input type="search" autoFocus placeholder={t('sheets.filter.search')} value={q} onChange={(e) => setQ(e.target.value)} />
-      <div className="sh-filter-all">
+      <div className="xs-filter-all">
         <button type="button" className="link" onClick={() => setAll(true)}>
           {t('sheets.filter.all')}
         </button>
@@ -267,9 +267,9 @@ export function FilterPopup({
           {t('sheets.filter.none')}
         </button>
       </div>
-      <div className="sh-filter-list">
+      <div className="xs-filter-list">
         {shown.slice(0, LIMIT).map((c) => (
-          <label key={c.text} className="sh-filter-item">
+          <label key={c.text} className="xs-filter-item">
             <input type="checkbox" checked={!off.has(c.text)} onChange={() => toggle(c.text)} />
             <span className={`ellipsis ${c.text ? '' : 'muted'}`}>{c.text || t('sheets.filter.blank')}</span>
             <span className="muted small">{c.count}</span>
@@ -278,7 +278,7 @@ export function FilterPopup({
         {shown.length > LIMIT && <p className="muted small">{t('sheets.filter.more', { n: shown.length - LIMIT })}</p>}
         {!shown.length && <p className="muted small">{t('sheets.filter.nothing')}</p>}
       </div>
-      <div className="sh-popup-actions">
+      <div className="xs-popup-actions">
         <button type="button" className="ghost small" onClick={() => onApply(new Set())}>
           {t('sheets.filter.clear')}
         </button>
@@ -328,14 +328,14 @@ export function FindPanel({
   useEffect(() => setShowRep((s) => s || replace), [replace]);
   return (
     <div
-      className="sh-find"
+      className="xs-find"
       role="search"
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.key === 'Escape') onClose();
       }}
     >
-      <div className="sh-find-row">
+      <div className="xs-find-row">
         <button type="button" className="ghost icon small" aria-label={t('sheets.find.toggleReplace')} onClick={() => setShowRep((s) => !s)}>
           <Icon name={showRep ? 'chevronDown' : 'chevronRight'} size={14} />
         </button>
@@ -352,7 +352,7 @@ export function FindPanel({
             }
           }}
         />
-        <span className="sh-find-status muted small">{status}</span>
+        <span className="xs-find-status muted small">{status}</span>
         <button type="button" className="ghost icon small" aria-label={t('sheets.find.prev')} title={t('sheets.find.prev')} onClick={() => onNext(true)}>
           <Icon name="chevronUp" size={14} />
         </button>
@@ -364,8 +364,8 @@ export function FindPanel({
         </button>
       </div>
       {showRep && (
-        <div className="sh-find-row">
-          <span className="sh-find-pad" />
+        <div className="xs-find-row">
+          <span className="xs-find-pad" />
           <input
             placeholder={t('sheets.find.replaceWith')}
             value={opts.rep}
@@ -385,7 +385,7 @@ export function FindPanel({
           </button>
         </div>
       )}
-      <div className="sh-find-row sh-find-opts">
+      <div className="xs-find-row xs-find-opts">
         <label>
           <input type="checkbox" checked={opts.cased} onChange={(e) => setOpts({ ...opts, cased: e.target.checked })} /> {t('sheets.find.case')}
         </label>
@@ -437,13 +437,13 @@ export function RulesDialog({ sheet, headers, onSave, onClose }: { sheet: Sheet;
         </>
       }
     >
-      <div className="sh-rules">
+      <div className="xs-rules">
         <p className="muted">{t('sheets.rules.hint')}</p>
-        <div className="sh-rules-legend">
-          <span className="sh-chip past">{t('sheets.rules.past')}</span>
-          <span className="sh-chip soon">{t('sheets.rules.soon')}</span>
+        <div className="xs-rules-legend">
+          <span className="xs-chip past">{t('sheets.rules.past')}</span>
+          <span className="xs-chip soon">{t('sheets.rules.soon')}</span>
         </div>
-        <div className="sh-rules-add">
+        <div className="xs-rules-add">
           <label>
             {t('sheets.rules.column')}
             <select value={col} onChange={(e) => setCol(Number(e.target.value))}>
@@ -463,7 +463,7 @@ export function RulesDialog({ sheet, headers, onSave, onClose }: { sheet: Sheet;
           </button>
         </div>
         {rules.length ? (
-          <ul className="sh-rules-list">
+          <ul className="xs-rules-list">
             {rules.map((r) => (
               <li key={r.col}>
                 <b>{label(r.col)}</b>
@@ -582,7 +582,7 @@ export function FileDialog({
           {mode === 'save' && (
             <input
               ref={input}
-              className="sh-file-name"
+              className="xs-file-name"
               value={name}
               aria-label={t('sheets.file.name')}
               placeholder={t('sheets.file.name')}
@@ -600,8 +600,8 @@ export function FileDialog({
         </>
       }
     >
-      <div className="sh-files">
-        <div className="sh-files-bar">
+      <div className="xs-files">
+        <div className="xs-files-bar">
           <select
             value={at?.root ?? ''}
             aria-label={t('sheets.file.where')}
@@ -616,7 +616,7 @@ export function FileDialog({
               </option>
             ))}
           </select>
-          <nav className="sh-crumbs">
+          <nav className="xs-crumbs">
             <button type="button" className="link" onClick={() => at && setAt({ ...at, dir: '/' })}>
               {at ? rootName(at.root) : ''}
             </button>
@@ -635,7 +635,7 @@ export function FileDialog({
             </button>
           )}
         </div>
-        <div className="sh-files-list" role="listbox">
+        <div className="xs-files-list" role="listbox">
           {error && <p className="muted">{error}</p>}
           {!entries && !error && <p className="muted">{t('sheets.loading')}</p>}
           {entries?.length === 0 && !error && <p className="muted small">{mode === 'open' ? t('sheets.file.emptyOpen') : t('sheets.file.emptySave')}</p>}
@@ -645,7 +645,7 @@ export function FileDialog({
               type="button"
               role="option"
               aria-selected={picked === e.name}
-              className={`sh-files-item ${picked === e.name ? 'on' : ''}`}
+              className={`xs-files-item ${picked === e.name ? 'on' : ''}`}
               onClick={() => {
                 if (e.dir) {
                   setPicked(null);
@@ -672,9 +672,9 @@ export function FileDialog({
 /** The sheet as a plain table, shown only when printing (to paper or a PDF). */
 export function PrintView({ title, rows, onDone }: { title: string; rows: string[][]; onDone: () => void }) {
   useEffect(() => {
-    document.documentElement.setAttribute('data-sh-print', '');
+    document.documentElement.setAttribute('data-xs-print', '');
     const done = () => {
-      document.documentElement.removeAttribute('data-sh-print');
+      document.documentElement.removeAttribute('data-xs-print');
       onDone();
     };
     const timer = window.setTimeout(() => {
@@ -685,11 +685,11 @@ export function PrintView({ title, rows, onDone }: { title: string; rows: string
     }, 50);
     return () => {
       clearTimeout(timer);
-      document.documentElement.removeAttribute('data-sh-print');
+      document.documentElement.removeAttribute('data-xs-print');
     };
   }, [onDone]);
   return createPortal(
-    <div className="sh-print-root">
+    <div className="xs-print-root">
       <h1>{title}</h1>
       <table>
         <tbody>
