@@ -17,6 +17,10 @@ on:
         description: rebuild even when the release already has system images
         type: boolean
         default: false
+      apt:
+        description: also refresh the NoCapOS APT repository (release "apt")
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -115,6 +119,7 @@ jobs:
             gh release edit "$TAG" --notes-file notes.md
           fi
       - name: APT repository (release "apt")
+        if: inputs.apt
         env:
           GH_TOKEN: ${{ github.token }}
           APT_SIGNING_KEY: ${{ secrets.NOCAPOS_APT_SIGNING_KEY }}
