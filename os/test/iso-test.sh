@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# iso-test.sh ISO uefi|bios: the installer disc, end to end, in QEMU.
+# iso-test.sh ISO uefi|bios|uefi-locked: the installer disc, end to end, in
+# QEMU. uefi-locked installs with "Lock my drive" (a passphrase), which the
+# test types at the unlock prompt of the installed drive.
 #   1. the disc starts (UEFI: OVMF; BIOS: SeaBIOS) into the setup, with a
 #      blank 40 GB drive and a small drive labelled NOCAPAUTO holding the
 #      answers, so the setup installs by itself (cmd/nocap-installer/auto.go)
@@ -15,13 +17,21 @@
 set -euo pipefail
 
 iso="$(realpath "${1:?iso}")"
-mode="${2:?uefi or bios}"
+mode="${2:?uefi, bios or uefi-locked}"
+fwmode=uefi; locked=false
+case "$mode" in
+  uefi) ;;
+  bios) fwmode=bios ;;
+  uefi-locked) locked=true ;;
+  *) echo "unknown mode $mode" >&2; exit 2 ;;
+esac
 OS="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD="$OS/build"
 WORK="$BUILD/iso-$mode"
 SHOTS="$BUILD/screenshots"
 HTTPS_PORT=9443 HTTP_PORT=9080
 [ "$mode" = bios ] && { HTTPS_PORT=9444; HTTP_PORT=9081; }
+[ "$mode" = uefi-locked ] && { HTTPS_PORT=9445; HTTP_PORT=9082; }
 INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-3600}"
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-1500}"
 log() { printf '\n==> [%s] %s\n' "$mode" "$*"; }
@@ -39,18 +49,19 @@ qemu-img create -q -f qcow2 "$WORK/target.qcow2" 40G
 # disc's boot menu, which then sends the messages to the serial port too.
 mkdir -p "$WORK/auto"
 cat >"$WORK/auto/autoinstall.json" <<'JSON'
-{"disk":"/dev/disk/by-id/virtio-nocap-target","encrypt":false,"use_tpm":false,
+{"disk":"/dev/disk/by-id/virtio-nocap-target","encrypt":ENCRYPT,"use_tpm":false,"passphrase":"nocap-test-passphrase",
  "account":{"full_name":"Test Person","username":"tester","password":"Correct-Horse-9"},
  "hostname":"nocap-iso-test","timezone":"Asia/Dubai","keyboard":"us","language":"en","usage":"desktop-web",
  "boot_args":"console=tty0 console=ttyS0,115200 systemd.show_status=1 rugix.init.quiet=false",
  "then":"poweroff"}
 JSON
+sed -i "s/ENCRYPT/$locked/" "$WORK/auto/autoinstall.json"
 truncate -s 16M "$WORK/auto.img"
 mkfs.vfat -n NOCAPAUTO "$WORK/auto.img" >/dev/null
 mcopy -i "$WORK/auto.img" "$WORK/auto/autoinstall.json" ::autoinstall.json
 
 
-if [ "$mode" = uefi ]; then
+if [ "$fwmode" = uefi ]; then
   code="" vars=""
   for c in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd; do [ -f "$c" ] && { code="$c"; break; }; done
   for v in /usr/share/OVMF/OVMF_VARS_4M.fd /usr/share/OVMF/OVMF_VARS.fd; do [ -f "$v" ] && { vars="$v"; break; }; done
@@ -64,7 +75,7 @@ QEMU_PID=""
 qemu() {
   local name="$1"; shift
   local f=()
-  [ "$mode" = uefi ] && f=(-drive "if=pflash,format=raw,readonly=on,file=$code" -drive "if=pflash,format=raw,file=$WORK/vars-$name.fd")
+  [ "$fwmode" = uefi ] && f=(-drive "if=pflash,format=raw,readonly=on,file=$code" -drive "if=pflash,format=raw,file=$WORK/vars-$name.fd")
   rm -f "$WORK/qmp.sock"
   qemu-system-x86_64 "${accel[@]}" -machine q35 -m 4096 -smp 2 "${f[@]}" "$@" \
     -device virtio-net-pci,netdev=n0 \
@@ -94,6 +105,12 @@ if op == "shot":
     print(cmd("screendump", filename=sys.argv[3]))
 elif op == "powerdown":
     print(cmd("system_powerdown"))
+elif op == "type":
+    import time
+    names = {"-": "minus", "\n": "ret", " ": "spc"}
+    for ch in sys.argv[3]:
+        cmd("send-key", keys=[{"type": "qcode", "data": names.get(ch, ch)}])
+        time.sleep(0.05)
 PY
 }
 # A screenshot as PNG; prints how many distinct colours it has (a blank
@@ -158,6 +175,12 @@ until curl -fsk --max-time 5 "https://127.0.0.1:$HTTPS_PORT/healthz" 2>/dev/null
     [ "$restarts" -le 1 ] || fail "the installed drive keeps restarting"
     echo "the installed drive restarted by itself; starting it again"
     qemu installed -drive "file=$WORK/target.qcow2,format=qcow2,if=none,id=t" -device virtio-blk-pci,drive=t,serial=nocap-target,bootindex=0
+  fi
+  # Locked drive: type the passphrase now and then until it opens (the
+  # prompt is on the boot splash).
+  if [ "$locked" = true ] && [ "$t" -ge 20 ] && [ $((t % 30)) = 0 ] && [ "$t" -le 300 ] && running; then
+    shot "02-unlock-$t" >/dev/null || true
+    qmp type $'nocap-test-passphrase\n' >/dev/null 2>&1 || true
   fi
   sleep 5; t=$((t + 5))
   [ "$t" -lt "$BOOT_TIMEOUT" ] || { shot 02-installed-timeout >/dev/null; fail "NoCapOS doesn't answer on the installed drive (https)"; }
@@ -229,6 +252,12 @@ start1="$(awk -F'[=,]' '/^[^ ]*1 :/ {gsub(/ /,""); print $2}' "$WORK/target.sfdi
 mdir -i "$WORK/target.raw@@$((start1 * 512))" ::rugpi | tee "$WORK/rugpi.txt" || fail "no A/B boot selection on the startup partition"
 grep -qi "primary" "$WORK/rugpi.txt" || fail "the startup partition has no A/B boot state (rugpi/primary.grubenv)"
 mtype -i "$WORK/target.raw@@$((start1 * 512))" ::rugpi/primary.grubenv | tr -d '#' | grep -a = || true
+if [ "$locked" = true ]; then
+  start6="$(awk -F'[=,]' '/^[^ ]*6 :/ {gsub(/ /,""); print $2}' "$WORK/target.sfdisk")"
+  magic="$(dd if="$WORK/target.raw" bs=512 skip="$start6" count=1 status=none | head -c 4)"
+  echo "data partition starts with: $magic"
+  [ "$magic" = LUKS ] || fail "the data partition isn't locked (LUKS)"
+fi
 if [ "$mode" = bios ]; then
   boot="$(dd if="$WORK/target.raw" bs=1 count=440 status=none | od -An -t x1 | tr -d ' \n' | sed 's/0//g')"
   [ -n "$boot" ] || fail "no BIOS boot code in the first sector"
