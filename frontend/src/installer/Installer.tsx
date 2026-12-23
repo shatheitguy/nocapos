@@ -13,6 +13,12 @@ import { usePrefs } from "../state/prefs";
 import { allZones, KEYBOARDS, REGIONS } from "./regions";
 import "./installer.css";
 
+// "Lock my drive" (LUKS2 with a passphrase or the security chip) stays
+// hidden until a locked drive starts in the installer disc's test: in QEMU
+// the unlock prompt doesn't get the keyboard yet (os/test/iso-test.sh
+// uefi-locked). The installer engine keeps supporting it.
+const LOCK_DRIVE: boolean = false;
+
 // The NoCapOS installer: a full-screen setup on the USB stick's own screen
 // (served by cmd/nocap-installer, loopback only). Six steps, no jargon:
 // language & region, where NoCapOS goes, your account, how you'll use it,
@@ -751,6 +757,7 @@ function DiskStep({
                 {t("in.eraseWarning", { name: disk.name })}
               </div>
             </div>
+            {LOCK_DRIVE && (
             <div className="nci-glass nci-lock">
               <label className="nci-switch-row">
                 <span>
@@ -828,6 +835,7 @@ function DiskStep({
                 )}
               </div>
             </div>
+            )}
           </div>
         )}
       </div>
@@ -1055,8 +1063,9 @@ function ReviewStep({
       label: t("in.rvDisk"),
       value: `${disk.name} · ${size(disk.bytes)}`,
     },
+    ...(LOCK_DRIVE ? [
     {
-      step: "disk",
+      step: "disk" as StepId,
       label: t("in.rvLock"),
       value: d.encrypt
         ? tpm && d.useTPM
@@ -1064,6 +1073,7 @@ function ReviewStep({
           : t("in.rvLockPass")
         : t("in.rvLockOff"),
     },
+    ] : []),
     {
       step: "account",
       label: t("in.rvAccount"),
