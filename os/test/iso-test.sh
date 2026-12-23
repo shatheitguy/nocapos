@@ -34,7 +34,9 @@ fail() {
 rm -rf "$WORK"; mkdir -p "$WORK" "$SHOTS"
 qemu-img create -q -f qcow2 "$WORK/target.qcow2" 40G
 
-# The answers (a test account; the target named by its serial number).
+# The answers (a test account; the target named by its serial number). The
+# drive has a boot index only so UEFI firmware makes it visible to the
+# disc's boot menu, which then sends the messages to the serial port too.
 mkdir -p "$WORK/auto"
 cat >"$WORK/auto/autoinstall.json" <<'JSON'
 {"disk":"/dev/disk/by-id/virtio-nocap-target","encrypt":false,"use_tpm":false,
@@ -117,7 +119,7 @@ log "Starting the installer disc ($(du -h --apparent-size "$iso" | cut -f1))"
 boot_disc=(-drive "file=$iso,format=raw,if=none,id=cd,media=cdrom,readonly=on" -device "ide-cd,drive=cd,bootindex=0")
 qemu install "${boot_disc[@]}" \
   -drive "file=$WORK/target.qcow2,format=qcow2,if=none,id=t" -device virtio-blk-pci,drive=t,serial=nocap-target,bootindex=5 \
-  -drive "file=$WORK/auto.img,format=raw,if=none,id=a" -device virtio-blk-pci,drive=a,serial=nocap-answers
+  -drive "file=$WORK/auto.img,format=raw,if=none,id=a" -device virtio-blk-pci,drive=a,serial=nocap-answers,bootindex=9
 # Signs the start went wrong: stop at once instead of waiting.
 stuck() { grep -a -q -E "Kernel panic|\(initramfs\)|couldn't find its disc|couldn't open its system|couldn't start its system|Emergency mode|emergency shell" "$1" 2>/dev/null; }
 progress() { echo "  [$2 s] $(tail -c 4000 "$1" 2>/dev/null | tr -d '\r' | grep -a -v '^\s*$' | tail -n 2 | cut -c1-160 | tr '\n' ' ')"; }

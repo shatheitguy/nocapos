@@ -49,7 +49,7 @@ mountroot() {
 	done
 
 	[ "$quiet" != "y" ] && log_begin_msg "Looking for the NoCapOS installer"
-	for m in isofs udf squashfs overlay loop sr_mod cdrom vfat exfat nls_cp437 nls_iso8859_1 nls_utf8 \
+	for m in isofs udf squashfs overlay loop sr_mod cdrom vfat exfat nls_ascii nls_cp437 nls_iso8859_1 nls_utf8 \
 		usb_storage uas sd_mod ahci ata_piix virtio_blk virtio_scsi nvme mmc_block sdhci_pci xhci_pci ehci_pci; do
 		modprobe -q "$m" 2>/dev/null
 	done

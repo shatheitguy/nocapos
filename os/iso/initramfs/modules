@@ -8,6 +8,7 @@ sr_mod
 cdrom
 vfat
 exfat
+nls_ascii
 nls_cp437
 nls_iso8859_1
 nls_utf8
