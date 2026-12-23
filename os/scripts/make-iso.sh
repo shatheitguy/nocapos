@@ -91,6 +91,12 @@ sudo chown "$(id -u):$(id -g)" "$tree/nocapos/vmlinuz"
 sudo umount "$tmp/boot"
 echo "kernel $kver ($(basename "$kernel"))"
 
+echo "--- the system's fstab and Rugix settings (the disc runs without them):"
+unsquashfs -cat "$tree/nocapos/system.img" etc/fstab 2>/dev/null || true
+unsquashfs -cat "$tree/nocapos/system.img" etc/rugix/system.toml 2>/dev/null | grep -v '^#' || true
+ls -la "$tmp/root/usr/lib/modules/$kver" | head -n 5
+echo "---"
+
 echo "==> Start-up for the disc (initramfs)"
 # The kernel's build configuration, when the image has it (mkinitramfs
 # checks the compression against it).

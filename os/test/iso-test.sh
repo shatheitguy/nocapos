@@ -118,9 +118,17 @@ boot_disc=(-drive "file=$iso,format=raw,if=none,id=cd,media=cdrom,readonly=on" -
 qemu install "${boot_disc[@]}" \
   -drive "file=$WORK/target.qcow2,format=qcow2,if=none,id=t" -device virtio-blk-pci,drive=t,serial=nocap-target,bootindex=5 \
   -drive "file=$WORK/auto.img,format=raw,if=none,id=a" -device virtio-blk-pci,drive=a,serial=nocap-answers
+# Signs the start went wrong: stop at once instead of waiting.
+stuck() { grep -a -q -E "Kernel panic|\(initramfs\)|couldn't find its disc|couldn't open its system|couldn't start its system|Emergency mode|emergency shell" "$1" 2>/dev/null; }
+progress() { echo "  [$2 s] $(tail -c 4000 "$1" 2>/dev/null | tr -d '\r' | grep -a -v '^\s*$' | tail -n 2 | cut -c1-160 | tr '\n' ' ')"; }
 t=0 shot_taken=0
 while running; do
   sleep 10; t=$((t + 10))
+  [ $((t % 60)) = 0 ] && progress "$WORK/serial-install.log" "$t"
+  if stuck "$WORK/serial-install.log"; then shot 01-setup-stuck >/dev/null; stop_vm; fail "the disc's start went wrong"; fi
+  if [ "$t" -ge 900 ] && ! grep -a -q "nocap-installer: unattended install onto" "$WORK/serial-install.log"; then
+    shot 01-setup-not-started >/dev/null; stop_vm; fail "the unattended install didn't start within 15 minutes"
+  fi
   if [ "$shot_taken" = 0 ] && grep -q "nocap-installer: progress: system" "$WORK/serial-install.log" 2>/dev/null; then
     c="$(shot 01-setup-installing)"; echo "setup screen: $c colours"; shot_taken=1
   fi
@@ -139,6 +147,8 @@ log "Starting the installed drive"
 qemu installed -drive "file=$WORK/target.qcow2,format=qcow2,if=none,id=t" -device virtio-blk-pci,drive=t,serial=nocap-target,bootindex=0
 t=0 restarts=0
 until curl -fsk --max-time 5 "https://127.0.0.1:$HTTPS_PORT/healthz" 2>/dev/null | grep -q '"status":"ok"'; do
+  [ $((t % 60)) = 0 ] && progress "$WORK/serial-installed.log" "$t"
+  if stuck "$WORK/serial-installed.log"; then shot 02-installed-stuck >/dev/null; stop_vm; fail "the installed drive's start went wrong"; fi
   if ! running; then
     # The first start may restart once (first-boot steps).
     cp "$WORK/serial-installed.log" "$WORK/serial-installed-$restarts.log" 2>/dev/null || true

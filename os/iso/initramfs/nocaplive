@@ -79,6 +79,15 @@ mountroot() {
 	bbmount -t overlay -o lowerdir=/run/nocapos-live/system,upperdir=/run/nocapos-live/rw/upper,workdir=/run/nocapos-live/rw/work \
 		overlay "${rootmnt}" || panic "The NoCapOS installer couldn't start its system."
 
+	# The disc has no system partitions to mount and nothing to keep: no
+	# fstab entries, and the installed system's own upkeep stays off.
+	: >"${rootmnt}/etc/fstab"
+	mkdir -p "${rootmnt}/etc/systemd/system"
+	for u in nocapos-boot-check.service nocapos-etc-restore.service nocapos-etc-save.service \
+		nocapos-etc-changed.path nocapos-etc-changed.service; do
+		ln -sf /dev/null "${rootmnt}/etc/systemd/system/$u"
+	done
+
 	# Start the setup, not NoCapOS (the same flag the USB stick carries).
 	mkdir -p /run/rugix/mounts/config
 	echo "NoCapOS installer disc" >/run/rugix/mounts/config/nocapos-installer

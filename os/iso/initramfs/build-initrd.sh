@@ -9,6 +9,7 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends initramfs-tools busybox udev kmod cpio zstd util-linux >/dev/null
 install -m 0644 /cfg/nocaplive /etc/initramfs-tools/scripts/nocaplive
+install -m 0644 /cfg/nocaplive /usr/share/initramfs-tools/scripts/nocaplive
 grep -v '^#' /cfg/modules >>/etc/initramfs-tools/modules
 sed -i 's/^MODULES=.*/MODULES=most/; s/^COMPRESS=.*/COMPRESS=gzip/' /etc/initramfs-tools/initramfs.conf
 sed -i 's/^#\?BUSYBOX=.*/BUSYBOX=y/' /etc/initramfs-tools/initramfs.conf
@@ -22,3 +23,6 @@ HOOK
 chmod 755 /etc/initramfs-tools/hooks/nocaplive
 mkinitramfs -o "$out" "$kver"
 ls -la "$out"
+# What went in: the boot script, busybox, blkid, the disc's modules.
+lsinitramfs "$out" | grep -E 'scripts/nocaplive|bin/busybox|sbin/blkid|/(isofs|squashfs|overlay|loop|sr_mod|virtio_blk|ahci)\.ko' || true
+lsinitramfs "$out" | grep -q 'scripts/nocaplive' || { echo "the boot script isn't in the initramfs" >&2; exit 1; }
