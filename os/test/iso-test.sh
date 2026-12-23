@@ -47,7 +47,7 @@ truncate -s 16M "$WORK/auto.img"
 mkfs.vfat -n NOCAPAUTO "$WORK/auto.img" >/dev/null
 mcopy -i "$WORK/auto.img" "$WORK/auto/autoinstall.json" ::autoinstall.json
 
-fw=()
+
 if [ "$mode" = uefi ]; then
   code="" vars=""
   for c in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd; do [ -f "$c" ] && { code="$c"; break; }; done
@@ -114,7 +114,7 @@ PY
 
 # ---- 1. the disc: setup, unattended install --------------------------------------------
 log "Starting the installer disc ($(du -h --apparent-size "$iso" | cut -f1))"
-boot_disc=(-drive "file=$iso,format=raw,if=none,id=cd,media=cdrom,readonly=on" -device ide-cd,drive=cd,bootindex=0)
+boot_disc=(-drive "file=$iso,format=raw,if=none,id=cd,media=cdrom,readonly=on" -device "ide-cd,drive=cd,bootindex=0")
 qemu install "${boot_disc[@]}" \
   -drive "file=$WORK/target.qcow2,format=qcow2,if=none,id=t" -device virtio-blk-pci,drive=t,serial=nocap-target,bootindex=5 \
   -drive "file=$WORK/auto.img,format=raw,if=none,id=a" -device virtio-blk-pci,drive=a,serial=nocap-answers
