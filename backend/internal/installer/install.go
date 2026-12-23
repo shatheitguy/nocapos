@@ -124,6 +124,8 @@ type Installer struct {
 	SectorSize func(disk string) int
 	// WriteMBR writes GRUB's boot code into the disk's first sector.
 	WriteMBR func(disk string, code []byte) error
+	// WaitDev waits for a partition's device node (nil: don't wait).
+	WaitDev func(path string)
 
 	mu   sync.Mutex
 	prog Progress
@@ -131,7 +133,7 @@ type Installer struct {
 
 // New returns an installer copying from src.
 func New(src Source) *Installer {
-	return &Installer{Src: src, Run: Exec, Copy: CopyBlocks, Mounts: "/run/nocap-installer", SectorSize: SectorSize, WriteMBR: WriteMBR}
+	return &Installer{Src: src, Run: Exec, Copy: CopyBlocks, Mounts: "/run/nocap-installer", SectorSize: SectorSize, WriteMBR: WriteMBR, WaitDev: waitDev}
 }
 
 // Progress returns where the install is.
@@ -271,15 +273,13 @@ func (in *Installer) install(ctx context.Context, req Request) (string, error) {
 		if err := in.Copy(ctx, biosCore, p(7), nil); err != nil {
 			return "", fmt.Errorf("writing the BIOS startup files: %w", err)
 		}
-		if err := in.WriteMBR(disk, biosMBR); err != nil {
-			return "", fmt.Errorf("writing the BIOS startup code: %w", err)
-		}
 	}
 	// The layout is complete already: Rugix mustn't lay it out again.
 	cfgMnt := filepath.Join(in.Mounts, "startup")
 	if err := os.MkdirAll(cfgMnt, 0o700); err != nil {
 		return "", err
 	}
+	in.wait(p(1))
 	if _, err := r(ctx, "", "mount", "-t", "vfat", p(1), cfgMnt); err != nil {
 		return "", err
 	}
@@ -360,6 +360,15 @@ func (in *Installer) install(ctx context.Context, req Request) (string, error) {
 	}
 	if werr != nil {
 		return "", fmt.Errorf("saving your account for the first start: %w", werr)
+	}
+	// GRUB's BIOS boot code goes into the first sector last: writing the
+	// whole disk makes the system read its partitions again, which would
+	// pull them away from under the steps above.
+	if biosMBR != nil {
+		if err := in.WriteMBR(disk, biosMBR); err != nil {
+			return "", fmt.Errorf("writing the BIOS startup code: %w", err)
+		}
+		_, _ = r(ctx, "", "udevadm", "settle", "--timeout=30")
 	}
 	_, _ = r(ctx, "", "sync")
 	in.set(StepFinish, 99)
@@ -443,6 +452,23 @@ func CopyBlocks(ctx context.Context, src, dst string, progress func(done, total 
 	return nil
 }
 
+func (in *Installer) wait(path string) {
+	if in.WaitDev != nil {
+		in.WaitDev(path)
+	}
+}
+
+// waitDev waits (up to 15 s) for a partition's device to be there: the
+// system re-reads a disk's partitions after it was written to.
+func waitDev(path string) {
+	for i := 0; i < 75; i++ {
+		if _, err := os.Stat(path); err == nil {
+			return
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
 // SectorSize is a disk's logical sector size (512 when unknown).
 func SectorSize(disk string) int {
 	if p, err := filepath.EvalSymlinks(disk); err == nil {
@@ -487,6 +513,7 @@ func (in *Installer) AddBootArgs(ctx context.Context, disk, args string) error {
 	if err := os.MkdirAll(mnt, 0o700); err != nil {
 		return err
 	}
+	in.wait(PartPath(disk, 2))
 	if _, err := in.Run(ctx, "", "mount", PartPath(disk, 2), mnt); err != nil {
 		return err
 	}
