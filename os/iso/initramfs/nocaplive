@@ -1,11 +1,15 @@
 # NoCapOS installer disc: the start-up (initramfs-tools boot script, chosen
 # with boot=nocaplive). It finds the disc (a CD/DVD drive, a USB stick the
-# ISO was written to, or a stick a tool copied the ISO's files onto), runs
+# ISO was written to, a stick a tool copied the ISO's files onto, or the ISO
+# as a file on a stick), runs
 # the NoCapOS system image from it with a scratch layer in memory, and marks
 # the system as the installer, so it starts the full-screen setup.
 #
 # Kernel arguments:
-#   nocapos.medium=ID   the disc's ID (its nocapos/medium-id file)
+#   nocapos.medium=ID   the disc's ID (its nocapos/medium-id file); the
+#                       disc is found by it, never by its volume name
+#   findiso=PATH        the ISO is this file on one of the drives (also
+#                       iso-scan/filename=PATH)
 # A separate drive labelled NOCAPAUTO with autoinstall.json on it starts an
 # unattended install (automated tests; see cmd/nocap-installer/auto.go).
 # shellcheck shell=sh
@@ -22,40 +26,100 @@ bbumount() {
 	if command -v busybox >/dev/null 2>&1; then busybox umount "$@"; else umount "$@"; fi
 }
 
+# Does the mounted medium hold this disc's files?
+nocaplive_ok() {
+	[ -f /run/nocapos-live/medium/nocapos/system.img ] &&
+		{ [ -z "$NOCAP_MEDIUM" ] || [ "$(cat /run/nocapos-live/medium/nocapos/medium-id 2>/dev/null)" = "$NOCAP_MEDIUM" ]; }
+}
+
+# Filesystems the disc's files can be on (the disc, a raw-written stick, a
+# stick its files were copied onto). Drives with anything else are left
+# alone: mounting them, even read-only, could change them (journals).
+nocaplive_fstype_ok() {
+	t="$(blkid -c /dev/null -o value -s TYPE "$1" 2>/dev/null)"
+	case "$t" in
+	ext2 | ext3 | ext4 | xfs | btrfs | swap | LVM2_member | crypto_LUKS | zfs_member | linux_raid_member | BitLocker) return 1 ;;
+	esac
+	return 0
+}
+
 nocaplive_try() {
 	dev="$1"
+	case "$dev" in /dev/sr*) ;; *) nocaplive_fstype_ok "$dev" || return 1 ;; esac
 	bbmount -r "$dev" /run/nocapos-live/medium 2>/dev/null || return 1
-	if [ -f /run/nocapos-live/medium/nocapos/system.img ] &&
-		{ [ -z "$NOCAP_MEDIUM" ] || [ "$(cat /run/nocapos-live/medium/nocapos/medium-id 2>/dev/null)" = "$NOCAP_MEDIUM" ]; }; then
-		return 0
-	fi
+	nocaplive_ok && return 0
 	bbumount /run/nocapos-live/medium 2>/dev/null
 	return 1
 }
 
+# The ISO as a file on a stick (multi-image boot sticks, or a boot loader
+# that started it from a file: findiso= / iso-scan/filename=). The stick
+# stays mounted at /run/nocapos-live/host, so the setup knows not to
+# install onto it.
+nocaplive_try_file() {
+	dev="$1"
+	case "$(blkid -c /dev/null -o value -s TYPE "$dev" 2>/dev/null)" in
+	vfat | exfat | ntfs | ntfs3 | iso9660 | udf) ;;
+	*) return 1 ;;
+	esac
+	bbmount -r "$dev" /run/nocapos-live/host 2>/dev/null || return 1
+	h=/run/nocapos-live/host
+	for f in "$h${NOCAP_ISOFILE:-/.nocapos-none}" "$h"/*.[iI][sS][oO] "$h"/*/*.[iI][sS][oO]; do
+		[ -f "$f" ] || continue
+		if bbmount -r -o loop "$f" /run/nocapos-live/medium 2>/dev/null; then
+			nocaplive_ok && { echo "nocaplive: the installer disc is the file ${f#"$h"}" >/dev/kmsg; return 0; }
+			bbumount -d /run/nocapos-live/medium 2>/dev/null || bbumount /run/nocapos-live/medium 2>/dev/null
+		fi
+	done
+	bbumount /run/nocapos-live/host 2>/dev/null
+	return 1
+}
+
 nocaplive_devices() {
-	# CD/DVD drives first, then whole disks and their partitions.
-	for d in /dev/sr* /dev/sd* /dev/vd* /dev/nvme*n* /dev/mmcblk* /dev/xvd*; do
+	# CD/DVD drives first, then whole disks and their partitions, and
+	# mapped devices (some multi-image sticks map the ISO file to one).
+	for d in /dev/sr* /dev/sd* /dev/vd* /dev/nvme*n* /dev/mmcblk* /dev/xvd* /dev/hd* /dev/dm-*; do
 		[ -b "$d" ] && echo "$d"
 	done
 }
 
+# Unattended installs (tests): when the boot loader gave no serial console
+# (the Syslinux start has a fixed command line), the kernel's messages are
+# copied to the first serial port, where the tests read them.
+nocaplive_serial_log() {
+	grep -q 'console=ttyS' /proc/cmdline && return 0
+	mkdir -p "${rootmnt}/etc/systemd/system/sysinit.target.wants"
+	cat >"${rootmnt}/etc/systemd/system/nocapos-auto-serial.service" <<'UNIT'
+[Unit]
+Description=Unattended install: kernel messages on the serial port
+DefaultDependencies=no
+
+[Service]
+ExecStart=/bin/sh -c 'exec dmesg --follow >/dev/ttyS0 2>&1'
+UNIT
+	ln -sf ../nocapos-auto-serial.service "${rootmnt}/etc/systemd/system/sysinit.target.wants/nocapos-auto-serial.service"
+	echo "nocaplive: unattended install; kernel messages go to the serial port too" >/dev/kmsg
+}
+
 mountroot() {
 	NOCAP_MEDIUM=""
+	NOCAP_ISOFILE=""
 	for x in $(cat /proc/cmdline); do
 		case "$x" in
 		nocapos.medium=*) NOCAP_MEDIUM="${x#nocapos.medium=}" ;;
+		findiso=*) NOCAP_ISOFILE="${x#findiso=}" ;;
+		iso-scan/filename=*) NOCAP_ISOFILE="${x#iso-scan/filename=}" ;;
 		esac
 	done
 
 	[ "$quiet" != "y" ] && log_begin_msg "Looking for the NoCapOS installer"
-	for m in isofs udf squashfs overlay loop sr_mod cdrom vfat exfat nls_ascii nls_cp437 nls_iso8859_1 nls_utf8 \
+	for m in isofs udf squashfs overlay loop sr_mod cdrom vfat exfat ntfs3 nls_ascii nls_cp437 nls_iso8859_1 nls_utf8 \
 		usb_storage uas sd_mod ahci ata_piix virtio_blk virtio_scsi nvme mmc_block sdhci_pci xhci_pci ehci_pci; do
 		modprobe -q "$m" 2>/dev/null
 	done
 	wait_for_udev 10
 
-	mkdir -p /run/nocapos-live/medium /run/nocapos-live/system /run/nocapos-live/rw
+	mkdir -p /run/nocapos-live/medium /run/nocapos-live/host /run/nocapos-live/system /run/nocapos-live/rw
 	found=""
 	i=0
 	while [ "$i" -lt 60 ]; do
@@ -65,6 +129,17 @@ mountroot() {
 				break 2
 			fi
 		done
+		# Then the ISO as a file (after a few rounds, when the drives are
+		# all there, or at once when the boot loader named the file).
+		if [ "$i" -ge 3 ] || [ -n "$NOCAP_ISOFILE" ]; then
+			for d in $(nocaplive_devices); do
+				case "$d" in /dev/sr*) continue ;; esac
+				if nocaplive_try_file "$d"; then
+					found="$d"
+					break 2
+				fi
+			done
+		fi
 		sleep 1
 		i=$((i + 1))
 	done
@@ -102,6 +177,7 @@ mountroot() {
 					cp /run/nocapos-live/auto/autoinstall.json /run/nocapos-live/autoinstall.json
 					chmod 600 /run/nocapos-live/autoinstall.json
 					echo "nocaplive: unattended install answers found on $auto" >/dev/kmsg
+					nocaplive_serial_log
 				fi
 				bbumount /run/nocapos-live/auto
 			fi

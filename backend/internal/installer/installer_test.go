@@ -264,3 +264,42 @@ func TestCopyBlocksGzip(t *testing.T) {
 		t.Errorf("copied %d bytes, want %d", len(b), len(want))
 	}
 }
+
+// The installer disc on USB sticks however they were written: the stick is
+// the boot disk by where its files are mounted, whatever its volume name.
+func TestParseDisksDiscSticks(t *testing.T) {
+	const j = `{"blockdevices":[
+ {"name":"sda","path":"/dev/sda","size":32010928128,"model":"Flair","vendor":"SanDisk","tran":"usb","rm":true,"type":"disk","mountpoints":[null],
+  "children":[{"name":"sda1","path":"/dev/sda1","size":32009879552,"type":"part","fstype":"vfat","label":"NOCAPOS_015","mountpoints":["/run/nocapos-live/medium"]}]},
+ {"name":"sdb","path":"/dev/sdb","size":64023257088,"model":"DataTraveler","vendor":"Kingston","tran":"usb","rm":true,"type":"disk","mountpoints":[null],
+  "children":[{"name":"sdb1","path":"/dev/sdb1","size":64022208512,"type":"part","fstype":"exfat","label":"Sticks","mountpoints":["/run/nocapos-live/host"]}]},
+ {"name":"sdc","path":"/dev/sdc","size":16008609792,"model":"Ultra","vendor":"SanDisk","tran":"usb","rm":true,"type":"disk","fstype":"iso9660","label":"anything","mountpoints":[null],
+  "children":[{"name":"dm-0","path":"/dev/mapper/disc","size":1900000000,"type":"dm","fstype":"iso9660","mountpoints":["/run/nocapos-live/medium"]}]},
+ {"name":"nvme0n1","path":"/dev/nvme0n1","size":512110190592,"model":"SSD","tran":"nvme","rm":false,"type":"disk","mountpoints":[null]},
+ {"name":"loop0","path":"/dev/loop0","size":1900000000,"type":"loop","fstype":"iso9660","mountpoints":["/run/nocapos-live/medium"]}
+]}`
+	mounts := []string{"/run/rugix/mounts/config", "/run/rugix/mounts/data", "/run/nocapos-live/medium", "/run/nocapos-live/host"}
+	disks, err := ParseDisks([]byte(j), mounts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := map[string]Disk{}
+	for _, d := range disks {
+		by[d.Path] = d
+	}
+	for _, p := range []string{"/dev/sda", "/dev/sdb", "/dev/sdc"} {
+		if !by[p].Boot {
+			t.Errorf("%s holds the installer, but isn't the boot disk: %+v", p, by[p])
+		}
+	}
+	if by["/dev/nvme0n1"].Boot {
+		t.Error("the internal drive isn't the boot disk")
+	}
+	r := goodRequest()
+	for _, p := range []string{"/dev/sda", "/dev/sdb", "/dev/sdc"} {
+		r.Disk = p
+		if err := Validate(&r, disks); err == nil {
+			t.Errorf("installing onto the stick %s must be refused", p)
+		}
+	}
+}
