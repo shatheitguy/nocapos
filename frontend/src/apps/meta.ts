@@ -104,6 +104,16 @@ const DEFS: Record<string, Omit<AppMeta, 'title'>> = {
     keywords: 'rdp vnc remote desktop computer pc',
     adminOnly: true,
   },
+  screen: {
+    id: 'screen',
+    icon: 'eye',
+    tile: ['#e5383b', '#7a0f12'],
+    size: { w: 1280, h: 800 },
+    description: 'This server’s own monitor, live: watch it, or take control',
+    keywords: 'screen monitor display mirror watch live view control vnc',
+    single: true,
+    adminOnly: true,
+  },
   nocapdesktop: {
     id: 'nocapdesktop',
     icon: 'desktop',

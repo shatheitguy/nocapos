@@ -1328,6 +1328,46 @@ button.danger.solid, .panel button.danger { background: color-mix(in srgb, var(-
 .rdp-overlay p { max-width: 420px; color: #aab3c5; }
 @media (max-width: 640px) { .rdp-row { grid-template-columns: 1fr; } }
 
+/* ============ Screen: this server's own monitor, live ============ */
+.scr { display: flex; flex-direction: column; height: 100%; container-type: inline-size; }
+.scr:fullscreen { background: #05070c; }
+.scr-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 10px; border-bottom: 1px solid var(--glass-border); }
+.scr-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.scr-title b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scr-mode { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--surface-3); color: var(--text-dim, var(--text)); border: 1px solid var(--glass-border); }
+.scr-mode.ctl { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--text); }
+.scr-others { display: inline-flex; align-items: center; gap: 4px; }
+.scr-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.scr-tools button { display: inline-flex; align-items: center; gap: 6px; }
+.scr-select { background: var(--surface-3); border: 1px solid var(--glass-border); border-radius: 9px; padding: 5px 8px; color: var(--text); font-size: 12px; max-width: 12rem; }
+.scr-control.on { background: color-mix(in srgb, var(--accent) 30%, var(--surface-3)); border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.scr-view { position: relative; flex: 1; min-height: 0; background: #05070c; }
+.scr-display { position: absolute; inset: 0; outline: none; }
+.scr-view:not(.ctl) .scr-display canvas { cursor: default !important; }
+.scr-view.ctl .scr-display:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
+.scr-empty { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 28px 24px; border-radius: 18px; max-width: min(460px, calc(100% - 32px)); }
+.scr-empty p { margin: 0; max-width: 400px; }
+.scr-empty-ico { width: 58px; height: 58px; border-radius: 17px; display: grid; place-items: center; color: #fff; background: linear-gradient(145deg, #e5383b, #7a0f12); }
+.scr-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
+.scr-empty-actions button { display: inline-flex; align-items: center; gap: 6px; }
+@container (max-width: 640px) {
+  .scr-label { display: none; }
+  .scr-bar { padding: 6px 8px; }
+  .scr-tools { width: 100%; justify-content: space-between; }
+  .scr-select { max-width: 8.5rem; }
+}
+
+/* Who is viewing this screen (NoCap Desktop, on the screen itself). */
+.screen-watch {
+  position: fixed; left: 50%; top: calc(var(--res-top, 0px) + 10px); transform: translateX(-50%); z-index: 9000;
+  display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px 6px 10px; border-radius: 999px;
+  font-size: 12.5px; font-weight: 600; color: #fff; pointer-events: none; white-space: nowrap;
+  background: rgba(24, 10, 12, 0.72); border: 1px solid rgba(255, 90, 95, 0.45); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  animation: pop 0.25s ease;
+}
+.screen-watch.ctl { background: rgba(150, 16, 22, 0.82); border-color: rgba(255, 160, 160, 0.6); }
+.screen-watch-dot { width: 8px; height: 8px; border-radius: 50%; background: #ff3b42; box-shadow: 0 0 0 3px rgba(255, 59, 66, 0.3); animation: pulse 1.4s ease-in-out infinite; }
+
 /* ============ desktop icons + app drag-and-drop ============ */
 .desktop-icons { position: absolute; inset: var(--res-top, 0px) var(--res-right, 0px) var(--res-bottom, 76px) var(--res-left, 0px); pointer-events: none; z-index: 1; }
 .desktop-icon {

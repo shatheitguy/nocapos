@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { hostAccessApi, type DesktopHealth, type HostAccess, type OldDesktop, type Usage } from '../api/hostaccess';
 import { hostApi } from '../api/hostctl';
+import { screenApi } from '../api/screen';
 import { useT, type T } from '../i18n';
 import { confirmDialog } from '../state/confirm';
 import { toast } from '../state/toasts';
@@ -16,7 +17,9 @@ export function HostAccessPage() {
   const t = useT();
   const [st, setSt] = useState<HostAccess | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<'desktop' | 'remote' | 'repair' | 'boot' | 'old' | 'usage' | null>(null);
+  const [busy, setBusy] = useState<'desktop' | 'remote' | 'repair' | 'boot' | 'old' | 'usage' | 'screen' | null>(null);
+  // The Screen app (viewing this screen from other devices): null = unknown.
+  const [screenOn, setScreenOn] = useState<boolean | null>(null);
   const [diag, setDiag] = useState<string | null>(null);
   const [diagOpen, setDiagOpen] = useState(false);
   const [old, setOld] = useState<OldDesktop | null>(null);
@@ -25,7 +28,16 @@ export function HostAccessPage() {
   useEffect(() => {
     void hostAccessApi.get().then((r) => (r.ok && !missing(r) ? setSt(r.data) : setError(missing(r) ? t('set.notAvailable') : (r.error ?? t('set.loadFail')))));
     void hostAccessApi.oldDesktop().then((r) => r.ok && setOld(r.data));
+    void screenApi.status().then((r) => r.ok && setScreenOn(r.data.enabled));
   }, []);
+
+  const setScreen = async (on: boolean) => {
+    setBusy('screen');
+    const r = await screenApi.setEnabled(on);
+    setBusy(null);
+    if (!r.ok) return toast('error', t('scr.set.failed'), r.error);
+    setScreenOn(r.data.enabled);
+  };
 
   // The earlier desktop still has the screen for someone: restarting moves it to NoCap Desktop.
   const offerRestart = async (users?: string[]) => {
@@ -288,9 +300,13 @@ export function HostAccessPage() {
                 )}
               </div>
             )}
-            {d.remote && !st.client_local && (
+            {screenOn !== null && (
+              <Toggle label={t('scr.set.row')} hint={t('scr.set.hint')} checked={screenOn}
+                disabled={busy === 'screen'} onChange={(on) => void setScreen(on)} />
+            )}
+            {d.remote && screenOn !== false && !st.client_local && (
               <Row label={t('nd.open')} hint={t('nd.open.hint')}>
-                <button type="button" onClick={() => openApp('nocapdesktop')}>{t('nd.open.button')}</button>
+                <button type="button" onClick={() => openApp('screen')}>{t('nd.open.button')}</button>
               </Row>
             )}
           </>

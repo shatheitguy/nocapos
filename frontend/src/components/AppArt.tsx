@@ -185,6 +185,22 @@ const ICONS: Record<string, Draw> = {
       <path d="m30 22 13 6.5-5.6 1.6 3.4 5.6-3 1.7-3.4-5.6-4.1 4Z" fill="#fff" />
     </>
   ),
+  // Screen: this machine's own monitor, live (a red "live" dot and an eye).
+  screen: (g) => (
+    <>
+      <defs>
+        {lin(g('glass'), '#ff8a8d', '#b3121a')}
+        {lin(g('stand'), '#64748b', '#334155')}
+      </defs>
+      <rect x="8" y="12" width="48" height="32" rx="4.5" fill="#0f172a" />
+      <rect x="10.5" y="14.5" width="43" height="27" rx="2.8" fill={url(g('glass'))} />
+      <path d="M26 53h12l-1.6-9h-8.8Z" fill={url(g('stand'))} />
+      <path d="M21 28s4.4-7 11-7 11 7 11 7-4.4 7-11 7-11-7-11-7Z" fill="#fff" />
+      <circle cx="32" cy="28" r="4" fill="#7a0f12" />
+      <circle cx="47.5" cy="19.5" r="2.6" fill="#4ade80" stroke="#0f172a" strokeWidth="1.2" />
+      {gloss('M10.5 17.3a2.8 2.8 0 0 1 2.8-2.8h37.4a2.8 2.8 0 0 1 2.8 2.8V22h-43Z')}
+    </>
+  ),
   // Device Screens: a tablet behind, a phone in front, both live.
   phone: (g) => (
     <>
@@ -299,7 +315,7 @@ ICONS.sheets = (g) => (
 
 // A virtual machine's screen window wears Virtual Desk's icon.
 ICONS.vmscreen = ICONS.virtualdesk;
-ICONS.nocapdesktop = ICONS.remotedesktop;
+ICONS.nocapdesktop = ICONS.screen;
 
 // The "Shapes" style: each app as a simple composition of shapes on its colour.
 const bg = (c: string) => <rect width="64" height="64" rx="15" fill={c} />;
@@ -326,7 +342,8 @@ SHAPES.notes = () => (<>{bg('#b3121a')}<rect x="20" y="12" width="30" height="30
 SHAPES.sheets = () => (<>{bg('#15803d')}<rect x="12" y="14" width="40" height="36" rx="5" fill="#4ade80" /><rect x="12" y="14" width="40" height="9" rx="4" fill="#dcfce7" />{[30, 38].map((y) => <rect key={y} x="12" y={y} width="40" height="2" fill="#15803d" opacity=".35" />)}<rect x="25" y="23" width="2" height="27" fill="#15803d" opacity=".35" /><rect x="27" y="31" width="11" height="6" rx="1.5" fill="#fff" /></>);
 SHAPES.phone = () => (<>{bg('#0f766e')}<rect x="10" y="14" width="32" height="24" rx="4" fill="#5eead4" opacity=".7" /><rect x="34" y="20" width="19" height="31" rx="4" fill="#ccfbf1" /><rect x="40" y="46" width="7" height="2" rx="1" fill="#0f766e" /></>);
 SHAPES.shield = () => (<>{bg('#9b1015')}<path d="M32 12l17 6v11c0 11-7 19-17 23-10-4-17-12-17-23V18Z" fill="#ff5a5f" /><path d="m25 32 5 5 10-11" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" /></>);
-SHAPES.nocapdesktop = () => (<>{bg('#7a0f12')}<rect x="11" y="15" width="42" height="28" rx="4" fill="#e5383b" /><rect x="26" y="47" width="12" height="4" rx="2" fill="#fecaca" /></>);
+SHAPES.screen = () => (<>{bg('#7a0f12')}<rect x="11" y="15" width="42" height="28" rx="4" fill="#e5383b" /><path d="M21 29s4.4-6.5 11-6.5 11 6.5 11 6.5-4.4 6.5-11 6.5-11-6.5-11-6.5Z" fill="#fecaca" /><circle cx="32" cy="29" r="3.6" fill="#7a0f12" /><rect x="26" y="47" width="12" height="4" rx="2" fill="#fecaca" /></>);
+SHAPES.nocapdesktop = SHAPES.screen;
 
 /**
  * A NoCapOS app's icon in the chosen style, or null when it has none:
