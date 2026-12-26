@@ -66,7 +66,8 @@ export const useSignins = create<SigninStore>((set, get) => ({
   load: async () => {
     const r = await sessionsApi.mine();
     if (!r.ok) return;
-    set({ sessions: r.data.sessions, alerts: visible(r.data.alerts, r.data.sessions) });
+    const sessions = r.data?.sessions ?? [];
+    set({ sessions, alerts: visible(r.data?.alerts ?? [], sessions) });
   },
   dismiss: (id) => {
     const gone = readDismissed();

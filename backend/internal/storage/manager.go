@@ -293,6 +293,9 @@ func (m *Manager) startJob(kind, target string, unlock func(), fn func(ctx conte
 	if len(m.jobs) > 50 {
 		m.jobs = m.jobs[len(m.jobs)-50:]
 	}
+	// The caller's copy is taken before the job starts: the goroutine below
+	// updates j (under m.mu) as soon as it finishes.
+	c := *j
 	m.mu.Unlock()
 	go func() {
 		defer unlock()
@@ -317,7 +320,6 @@ func (m *Manager) startJob(kind, target string, unlock func(), fn func(ctx conte
 			done(err)
 		}
 	}()
-	c := *j
 	return &c
 }
 

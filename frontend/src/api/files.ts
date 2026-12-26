@@ -47,10 +47,23 @@ export interface TransferJob {
   error?: string;
 }
 
+// An empty body or an older server can leave a list out (null): callers
+// always get an array, so a list never crashes a window with "not iterable".
+const arr = <T>(v: T[] | null | undefined): T[] => (Array.isArray(v) ? v : []);
+async function fixed<T>(p: Promise<ApiResult<T>>, fix: (d: Partial<T> | null) => T): Promise<ApiResult<T>> {
+  const r = await p;
+  return r.ok ? { ...r, data: fix(r.data as Partial<T> | null) } : r;
+}
+
 export const fileApi = {
-  roots: () => api<FileRoot[]>('/api/v1/files/roots'),
+  roots: () => fixed(api<FileRoot[]>('/api/v1/files/roots'), (d) => arr(d as FileRoot[] | null)),
   list: (root: string, path: string) =>
-    api<{ path: string; entries: FileEntry[]; unix_perms: boolean }>(`/api/v1/files/list?${q({ root, path })}`),
+    fixed(api<{ path: string; entries: FileEntry[]; unix_perms: boolean }>(`/api/v1/files/list?${q({ root, path })}`), (d) => ({
+      unix_perms: false,
+      ...d,
+      path: d?.path ?? path,
+      entries: arr(d?.entries),
+    })),
   mkdir: (root: string, path: string, name: string) =>
     api<{ path: string }>('/api/v1/files/mkdir', { method: 'POST', body: { root, path, name } }),
   rename: (root: string, path: string, name: string) =>
@@ -70,15 +83,30 @@ export const fileApi = {
   writeText: (root: string, path: string, content: string, mod_time?: string) =>
     api<{ size: number; mod_time: string }>('/api/v1/files/text', { method: 'PUT', body: { root, path, content, mod_time } }),
   search: (query: string, limit = 100) =>
-    api<{ results: FileHit[]; indexed: number; building: boolean; capped: boolean }>(`/api/v1/files/search?${q({ q: query, limit: String(limit) })}`),
-  recent: (limit = 100) => api<{ results: FileHit[]; indexed: number; building: boolean }>(`/api/v1/files/recent?${q({ limit: String(limit) })}`),
-  favorites: () => api<{ favorites: Favorite[] }>('/api/v1/files/favorites'),
-  setFavorites: (favorites: Favorite[]) => api<{ favorites: Favorite[] }>('/api/v1/files/favorites', { method: 'PUT', body: { favorites } }),
-  external: () => api<ExternalDrive[]>('/api/v1/files/external'),
+    fixed(
+      api<{ results: FileHit[]; indexed: number; building: boolean; capped: boolean }>(`/api/v1/files/search?${q({ q: query, limit: String(limit) })}`),
+      (d) => ({ indexed: 0, building: false, capped: false, ...d, results: arr(d?.results) }),
+    ),
+  recent: (limit = 100) =>
+    fixed(api<{ results: FileHit[]; indexed: number; building: boolean }>(`/api/v1/files/recent?${q({ limit: String(limit) })}`), (d) => ({
+      indexed: 0,
+      building: false,
+      ...d,
+      results: arr(d?.results),
+    })),
+  favorites: () => fixed(api<{ favorites: Favorite[] }>('/api/v1/files/favorites'), (d) => ({ favorites: arr(d?.favorites) })),
+  setFavorites: (favorites: Favorite[]) =>
+    fixed(api<{ favorites: Favorite[] }>('/api/v1/files/favorites', { method: 'PUT', body: { favorites } }), (d) => ({ favorites: arr(d?.favorites) })),
+  external: () => fixed(api<ExternalDrive[]>('/api/v1/files/external'), (d) => arr(d as ExternalDrive[] | null)),
   eject: (path: string) => api<{ name: string; powered_off: boolean }>('/api/v1/files/external/eject', { method: 'POST', body: { path } }),
   compress: (root: string, paths: string[], dest: string, name: string) =>
     api<TransferJob>('/api/v1/files/compress', { method: 'POST', body: { root, paths, dest, name } }),
-  appData: () => api<{ apps: AppData[]; available: boolean }>('/api/v1/files/appdata'),
+  appData: () =>
+    fixed(api<{ apps: AppData[]; available: boolean }>('/api/v1/files/appdata'), (d) => ({
+      available: false,
+      ...d,
+      apps: arr(d?.apps).map((a) => ({ ...a, folders: arr(a.folders) })),
+    })),
   extract: (root: string, path: string, dest: string) => api<TransferJob>('/api/v1/files/extract', { method: 'POST', body: { root, paths: [path], dest } }),
 };
 

@@ -32,9 +32,9 @@ export function LinuxApps({ initial, q, view = 'discover' }: { initial?: string;
       setStatus({ supported: false, screen: false, desktop: false, sandbox: { ok: true }, reason: r.error });
       return;
     }
-    setStatus(r.data.status);
-    setInstalled(r.data.apps ?? []);
-    if (r.data.jobs) setJobs(r.data.jobs);
+    setStatus(r.data?.status ?? null);
+    setInstalled(r.data?.apps ?? []);
+    if (r.data?.jobs) setJobs(r.data.jobs);
   }, []);
 
   useEffect(() => {
@@ -45,8 +45,8 @@ export function LinuxApps({ initial, q, view = 'discover' }: { initial?: string;
     if (!status?.supported || popular) return;
     void nativeApi.popular().then((r) => {
       if (r.ok) {
-        setPopular(r.data.apps);
-        setJobs(r.data.jobs ?? []);
+        setPopular(r.data?.apps ?? []);
+        setJobs(r.data?.jobs ?? []);
       } else setPopularError(r.error ?? 'Flathub is taking a nap. Try again in a sec.');
     });
   }, [status?.supported, popular]);
@@ -67,7 +67,7 @@ export function LinuxApps({ initial, q, view = 'discover' }: { initial?: string;
       const r = await nativeApi.search(needle);
       setSearching(false);
       if (r.ok) {
-        setResults(r.data.apps);
+        setResults(r.data?.apps ?? []);
         setSearchError(null);
       } else setSearchError(r.error ?? "Couldn't search Flathub right now.");
     }, 350);
@@ -122,8 +122,9 @@ export function LinuxApps({ initial, q, view = 'discover' }: { initial?: string;
     if (await uninstallNativeApp(a)) {
       const r = await nativeApi.jobs();
       if (r.ok) {
-        r.data.jobs.filter((j) => !j.done).forEach((j) => watching.current.add(j.id));
-        setJobs(r.data.jobs);
+        const jobs = r.data?.jobs ?? [];
+        jobs.filter((j) => !j.done).forEach((j) => watching.current.add(j.id));
+        setJobs(jobs);
       }
     }
   };

@@ -20,10 +20,13 @@ let retry = 0;
 let msgId = 0;
 let online = false;
 let reconnectTimer: number | undefined;
+// Set while a ticket is being fetched, so two connect() calls in a row (two
+// parts of the desktop starting together) open one socket, not two.
+let connecting = false;
 
 function setOnline(v: boolean) {
   online = v;
-  for (const fn of statusListeners) fn(v);
+  for (const fn of [...statusListeners]) safely(() => fn(v));
 }
 
 export function onSocketStatus(fn: StatusListener): () => void {
@@ -38,10 +41,18 @@ function send(op: 'subscribe' | 'unsubscribe', topic: string) {
 
 export async function connect(): Promise<void> {
   wanted = true;
-  if (ws) return;
-  const t = await api<{ ticket: string }>('/api/v1/ws/ticket', { method: 'POST' });
+  if (ws || connecting) return;
+  connecting = true;
+  let t: Awaited<ReturnType<typeof api<{ ticket: string }>>>;
+  try {
+    t = await api<{ ticket: string }>('/api/v1/ws/ticket', { method: 'POST' });
+  } catch {
+    t = { ok: false, status: 0, data: { ticket: '' } };
+  } finally {
+    connecting = false;
+  }
   if (!wanted || ws) return;
-  if (!t.ok) {
+  if (!t.ok || !t.data?.ticket) {
     scheduleReconnect();
     return;
   }
@@ -53,12 +64,19 @@ export async function connect(): Promise<void> {
     for (const name of topics.keys()) send('subscribe', name);
   };
   sock.onmessage = (ev) => {
-    const m = JSON.parse(ev.data as string) as { type: string; topic?: string; data?: unknown; error?: string };
-    if (!m.topic) return;
+    let m: { type?: string; topic?: string; data?: unknown; error?: string } | null;
+    try {
+      m = JSON.parse(ev.data as string);
+    } catch {
+      return; // a garbled frame is dropped, the socket stays up
+    }
+    if (!m || typeof m !== 'object' || !m.topic) return;
     const t = topics.get(m.topic);
     if (!t) return;
-    if (m.type === 'event') for (const h of t.handlers) h(m.data);
-    else if (m.type === 'end' || m.type === 'error') for (const h of t.endHandlers) h(m.error);
+    // One handler that throws mustn't keep the others (or later events) from
+    // being delivered.
+    if (m.type === 'event') for (const h of [...t.handlers]) safely(() => h(m.data));
+    else if (m.type === 'end' || m.type === 'error') for (const h of [...t.endHandlers]) safely(() => h(m.error));
   };
   sock.onclose = () => {
     if (ws === sock) ws = null;
@@ -67,9 +85,19 @@ export async function connect(): Promise<void> {
   };
 }
 
+function safely(fn: () => void) {
+  try {
+    fn();
+  } catch (err) {
+    console.error('live update handler failed', err);
+  }
+}
+
 function scheduleReconnect() {
   window.clearTimeout(reconnectTimer);
-  const delay = Math.min(30_000, 1000 * 2 ** retry++);
+  // 1s, 2s, 4s … up to 30s, with a little jitter so many windows that lost
+  // the server together don't all come back in the same instant.
+  const delay = Math.min(30_000, 1000 * 2 ** Math.min(retry++, 5)) + Math.floor(Math.random() * 500);
   reconnectTimer = window.setTimeout(() => {
     if (wanted && !ws) void connect();
   }, delay);

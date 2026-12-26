@@ -856,9 +856,10 @@ function Rewind({ plans, initial }: { plans: BackupPlan[]; initial?: number }) {
         return setError(r.error ?? 'Couldn’t open the backup');
       }
       setError('');
-      if (!path) setLabels(Object.fromEntries(r.data.entries.map((n) => [n.path, n.name])));
+      const list = r.data?.entries ?? [];
+      if (!path) setLabels(Object.fromEntries(list.map((n) => [n.path, n.name])));
       setEntries(
-        [...r.data.entries].sort((a, b) => (a.type === 'dir') !== (b.type === 'dir') ? (a.type === 'dir' ? -1 : 1) : a.name.localeCompare(b.name)),
+        [...list].sort((a, b) => (a.type === 'dir') !== (b.type === 'dir') ? (a.type === 'dir' ? -1 : 1) : a.name.localeCompare(b.name)),
       );
     });
   }, [planId, snap, path]);

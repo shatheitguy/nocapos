@@ -1,6 +1,7 @@
 package osimage
 
 import (
+	"alfaos/alfad/internal/fsutil"
 	"bufio"
 	"context"
 	"encoding/json"
@@ -117,11 +118,7 @@ func (u *Updater) save(st *State) error {
 	if err != nil {
 		return err
 	}
-	tmp := u.statePath() + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, u.statePath())
+	return fsutil.WriteFile(u.statePath(), b, 0o600)
 }
 
 // BootCheck returns the last post-update health check's result, if any.

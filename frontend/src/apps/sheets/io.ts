@@ -76,9 +76,10 @@ export function readBook(data: ArrayBuffer | Uint8Array, name: string, X?: XLSXL
   } catch {
     /* settings from a newer or broken file: ignore */
   }
-  const sheets: Sheet[] = xb.SheetNames.map((sn, i) => {
-    const ws = xb.Sheets[sn] as XLSXNS.WorkSheet & { '!data'?: (XLSXNS.CellObject | undefined)[][] };
-    const s = emptySheet(sn);
+  const sheets: Sheet[] = (xb.SheetNames ?? []).map((sn, i) => {
+    // A damaged file can name a sheet it doesn't hold: that sheet opens empty.
+    const ws = (xb.Sheets?.[sn] ?? {}) as XLSXNS.WorkSheet & { '!data'?: (XLSXNS.CellObject | undefined)[][] };
+    const s = emptySheet(String(sn));
     const data = ws['!data'] ?? [];
     const rows: Sheet['rows'] = new Array(Math.min(data.length, MAX_ROWS));
     for (let r = 0; r < rows.length; r++) {
@@ -102,7 +103,7 @@ export function readBook(data: ArrayBuffer | Uint8Array, name: string, X?: XLSXL
     const meta = saved?.sheets[i];
     if (meta) {
       s.freeze = Math.max(0, Math.min(1000, Number(meta.freeze) || 0));
-      s.rules = (meta.rules ?? []).filter((r) => Number.isInteger(r?.col) && r.col >= 0 && Number.isFinite(r.days)).slice(0, 50);
+      s.rules = (Array.isArray(meta.rules) ? meta.rules : []).filter((r) => Number.isInteger(r?.col) && r.col >= 0 && Number.isFinite(r.days)).slice(0, 50);
     }
     const hidden = xb.Workbook?.Sheets?.[i]?.Hidden;
     if (hidden) s.hidden = true;

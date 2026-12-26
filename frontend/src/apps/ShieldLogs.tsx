@@ -50,8 +50,9 @@ function Queries({ logOn, client, setClient }: { logOn: boolean; client: string;
   const load = useCallback(async (before?: number) => {
     const r = await shieldApi.log({ client, q, status, before });
     if (!r.ok) return toast('error', t('sh.logs.failed'), r.error);
-    setRows((old) => (before && old ? [...old, ...r.data.queries] : r.data.queries));
-    setMore(r.data.queries.length >= 200);
+    const qs = r.data?.queries ?? [];
+    setRows((old) => (before && old ? [...old, ...qs] : qs));
+    setMore(qs.length >= 200);
   }, [client, q, status, t]);
 
   useEffect(() => {

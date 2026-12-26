@@ -120,8 +120,8 @@ export function AppCenter({ win }: { win?: WinState }) {
       return;
     }
     setError(null);
-    setApps(r.data.apps);
-    setDocker(r.data.docker);
+    setApps(r.data?.apps ?? []);
+    setDocker(r.data?.docker);
   }, []);
   const reload = useCallback(() => void load(), [load]);
 

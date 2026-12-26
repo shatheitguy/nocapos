@@ -580,6 +580,10 @@ type pendingChange struct {
 	// applied: the new settings are live, so reaching the server now proves
 	// they work (ConfirmIP only counts after this).
 	applied bool
+	// done closes once the new settings were applied (or failed to). A
+	// revert waits for it: reverting while a slow apply is still running
+	// would let the apply finish last and leave unconfirmed settings live.
+	done chan struct{}
 }
 
 var (
@@ -607,7 +611,7 @@ func ChangeIPv4(ctx context.Context, conn string, c IPv4Config, keep time.Durati
 	b := make([]byte, 12)
 	_, _ = rand.Read(b)
 	token := hex.EncodeToString(b)
-	pc := &pendingChange{conn: conn, old: old}
+	pc := &pendingChange{conn: conn, old: old, done: make(chan struct{})}
 	pendingMu.Lock()
 	pending[token] = pc
 	pc.timer = time.AfterFunc(keep, func() {
@@ -616,11 +620,13 @@ func ChangeIPv4(ctx context.Context, conn string, c IPv4Config, keep time.Durati
 		delete(pending, token)
 		pendingMu.Unlock()
 		if still {
+			<-pc.done
 			_ = applyIPv4(context.Background(), conn, old) // nobody confirmed: put it back
 		}
 	})
 	pendingMu.Unlock()
 	go func() {
+		defer close(pc.done)
 		time.Sleep(800 * time.Millisecond) // let the HTTP response get out first
 		_ = applyIPv4(context.Background(), conn, c)
 	}()
@@ -643,6 +649,9 @@ func RevertIPv4(token string) bool {
 }
 
 func (pc *pendingChange) revert(ctx context.Context) error {
+	if pc.done != nil {
+		<-pc.done
+	}
 	if pc.old6 == nil {
 		return applyIPv4(ctx, pc.conn, pc.old)
 	}
@@ -791,7 +800,7 @@ func ChangeIP(ctx context.Context, conn string, c IPChange, keep time.Duration) 
 	if err != nil {
 		return "", fmt.Errorf("couldn't read the current settings: %w", err)
 	}
-	pc := &pendingChange{conn: conn, old: old}
+	pc := &pendingChange{conn: conn, old: old, done: make(chan struct{})}
 	if c.IPv6 != nil {
 		old6, err := connIPv6(ctx, conn)
 		if err != nil {
@@ -817,6 +826,7 @@ func ChangeIP(ctx context.Context, conn string, c IPChange, keep time.Duration) 
 	})
 	pendingMu.Unlock()
 	go func() {
+		defer close(pc.done)
 		time.Sleep(applyDelay)
 		var err error
 		if c.IPv6 != nil {

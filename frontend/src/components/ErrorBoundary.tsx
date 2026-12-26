@@ -1,4 +1,4 @@
-import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { Component, Fragment, type ErrorInfo, type ReactNode } from 'react';
 import { Icon } from './Icon';
 
 interface Props {
@@ -14,17 +14,20 @@ interface Props {
 }
 
 /** Keeps one crashing part of the UI from taking the rest down with it. */
-export class ErrorBoundary extends Component<Props, { error: Error | null }> {
-  state = { error: null as Error | null };
-  static getDerivedStateFromError(error: Error) {
-    return { error };
+export class ErrorBoundary extends Component<Props, { error: Error | null; tries: number }> {
+  state = { error: null as Error | null, tries: 0 };
+  static getDerivedStateFromError(error: unknown) {
+    // `throw null` or a thrown string still counts as a crash.
+    return { error: error instanceof Error ? error : new Error(String(error ?? 'unknown error')) };
   }
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error(`${this.props.title} crashed`, error, info.componentStack);
   }
   render() {
     const { error } = this.state;
-    if (!error) return this.props.children;
+    // "Reload app" mounts the app afresh (a new key), so it starts from
+    // clean state instead of re-rendering whatever state made it crash.
+    if (!error) return <Fragment key={this.state.tries}>{this.props.children}</Fragment>;
     const kind = this.props.fallback ?? 'panel';
     if (kind === 'hidden') return null;
     if (kind === 'screen') {
@@ -44,7 +47,7 @@ export class ErrorBoundary extends Component<Props, { error: Error | null }> {
         <Icon name="alert" size={32} />
         <h3>{this.props.title} stopped working</h3>
         <p className="muted">{error.message}</p>
-        <button type="button" onClick={() => this.setState({ error: null })}>
+        <button type="button" onClick={() => this.setState((s) => ({ error: null, tries: s.tries + 1 }))}>
           Reload app
         </button>
       </div>

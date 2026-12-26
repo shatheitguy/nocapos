@@ -624,6 +624,7 @@ func (m *Manager) startJob(kind string, planID int64, work func(ctx context.Cont
 		}
 	}
 	m.jobs[j.ID] = j
+	c := *j // before work starts updating j
 	m.mu.Unlock()
 	go func() {
 		defer cancel()
@@ -638,7 +639,6 @@ func (m *Manager) startJob(kind string, planID int64, work func(ctx context.Cont
 			}
 		})
 	}()
-	c := *j
 	return &c
 }
 

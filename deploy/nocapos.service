@@ -3,6 +3,9 @@ Description=NoCapOS — web OS for this server
 Documentation=https://github.com/shatheitguy/nocapos
 After=network-online.target docker.service
 Wants=network-online.target
+# Never give up on restarting it: without NoCapOS the machine can't be
+# reached or updated at all.
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -11,8 +14,12 @@ Type=simple
 # such action is admin-only inside NoCapOS and recorded in its audit log.
 EnvironmentFile=/etc/nocapos/nocapos.env
 ExecStart=/usr/local/bin/nocapos serve
-Restart=on-failure
+# Started again whenever it stops on its own (a crash, or an exit nobody
+# asked for), quickly at first and then at most every 30 seconds.
+Restart=always
 RestartSec=3
+RestartSteps=5
+RestartMaxDelaySec=30
 LimitNOFILE=65536
 # Host terminals and scripts started from NoCapOS stop with it.
 KillMode=mixed

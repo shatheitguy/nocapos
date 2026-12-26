@@ -167,7 +167,7 @@ export const useWidgets = create<WidgetStore>((set, get) => {
       }
       let widgets = Array.isArray(saved)
         ? saved
-            .filter((w) => WIDGETS.some((d) => d.type === w.type))
+            .filter((w) => w && WIDGETS.some((d) => d.type === w.type))
             .map((w) => ({ ...w, ...clampPos(w.x, w.y, w.w, w.h) }))
         : defaultLayout();
       // The desktop used to come with a clock. Take that one away once, so

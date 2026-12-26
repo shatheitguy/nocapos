@@ -1,6 +1,7 @@
 package api
 
 import (
+	"alfaos/alfad/internal/fsutil"
 	"context"
 	"encoding/json"
 	"errors"
@@ -92,10 +93,7 @@ func (s *Server) writeUpdateAll(u *updateAll) {
 	if err != nil {
 		return
 	}
-	tmp := s.updateAllPath() + ".tmp"
-	if os.WriteFile(tmp, b, 0o600) == nil {
-		os.Rename(tmp, s.updateAllPath()) //nolint:errcheck
-	}
+	fsutil.WriteFile(s.updateAllPath(), b, 0o600) //nolint:errcheck
 }
 
 func (u *updateAll) finish(ok bool, msg string) {

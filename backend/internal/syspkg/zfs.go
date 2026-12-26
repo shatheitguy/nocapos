@@ -1,6 +1,7 @@
 package syspkg
 
 import (
+	"alfaos/alfad/internal/fsutil"
 	"bytes"
 	"context"
 	"errors"
@@ -175,7 +176,7 @@ func EnableContrib(aptDir string) ([]string, error) {
 		if _, err := os.Stat(f + ".nocapos.bak"); errors.Is(err, os.ErrNotExist) {
 			_ = os.WriteFile(f+".nocapos.bak", b, 0o644)
 		}
-		if err := os.WriteFile(f, []byte(out), 0o644); err != nil {
+		if err := fsutil.WriteFile(f, []byte(out), 0o644); err != nil {
 			return changed, fmt.Errorf("couldn't update %s: %w", f, err)
 		}
 		changed = append(changed, f)

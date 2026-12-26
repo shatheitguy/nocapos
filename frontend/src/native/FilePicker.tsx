@@ -238,7 +238,7 @@ function FilePicker({ req, onDone }: { req: PickRequest; onDone: () => void }) {
     for (const f of pick) byRoot.set(f.root, [...(byRoot.get(f.root) ?? []), f]);
     for (const [root, group] of byRoot) {
       const r = await api<{ paths: string[] }>('/api/v1/files/local', { method: 'POST', body: { root, paths: group.map((g) => g.path) } });
-      if (r.ok) group.forEach((g, i) => local.set(g.key, r.data.paths[i] ?? ''));
+      if (r.ok) group.forEach((g, i) => local.set(g.key, r.data?.paths?.[i] ?? ''));
     }
     // And a link alfad hands it out on, for files this account can't read there.
     const urls: string[] = [];

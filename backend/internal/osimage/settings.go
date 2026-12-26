@@ -1,6 +1,7 @@
 package osimage
 
 import (
+	"alfaos/alfad/internal/fsutil"
 	"encoding/json"
 	"errors"
 	"os"
@@ -53,7 +54,7 @@ func SaveSettings(dataDir string, s Settings) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(settingsPath(dataDir), b, 0o600)
+	return fsutil.WriteFile(settingsPath(dataDir), b, 0o600)
 }
 
 // InWindow reports whether now falls in the hour starting at s.AutoTime.

@@ -1429,6 +1429,18 @@ migrate_alfaos() {
 PREV_BIN="$BIN.prev"
 DB_BACKUP="$DATA/pre-update"
 
+# install_atomic MODE SRC DEST: DEST is either the old file or the complete
+# new one, even if the power goes out halfway (plain install(1) deletes
+# DEST first and then copies into it, so a cut there leaves a broken
+# binary that can't start, update or roll back).
+install_atomic() {
+  local tmp="$3.nocap-new"
+  install -m "$1" "$2" "$tmp" || { rm -f "$tmp"; return 1; }
+  sync -f "$tmp" 2>/dev/null || sync
+  mv -f "$tmp" "$3" || { rm -f "$tmp"; return 1; }
+  sync -f "$(dirname "$3")" 2>/dev/null || true
+}
+
 backup_for_rollback() {
   [ -f "$BIN" ] || return 1
   cp -p "$BIN" "$PREV_BIN" || return 1
@@ -1463,7 +1475,7 @@ rollback_native() {
   prev="$("$PREV_BIN" version 2>/dev/null || echo "the previous version")"
   warn "$NAME $VERSION did not start; putting back $prev"
   systemctl stop nocapos 2>/dev/null || true
-  install -m 0755 "$PREV_BIN" "$BIN"
+  install_atomic 0755 "$PREV_BIN" "$BIN"
   if [ -f "$DB_BACKUP/alfa.db" ]; then
     rm -f "$DATA/alfa.db-wal" "$DATA/alfa.db-shm"
     local f
@@ -1656,8 +1668,8 @@ install_native_mode() {
     can_rollback=1
     info "Kept the previous version and a copy of the database for rollback"
   fi
-  install -m 0755 "$BUNDLE_DIR/alfad" "$BIN"
-  [ -f "$BUNDLE_DIR/cap" ] && install -m 0755 "$BUNDLE_DIR/cap" /usr/local/bin/cap
+  install_atomic 0755 "$BUNDLE_DIR/alfad" "$BIN"
+  [ -f "$BUNDLE_DIR/cap" ] && install_atomic 0755 "$BUNDLE_DIR/cap" /usr/local/bin/cap
 
   mkdir -p "$ETC" "$DATA"
   chmod 700 "$DATA"
@@ -1677,7 +1689,7 @@ EOF
   chmod 600 "$ETC/nocapos.env"
   prepare_storage root:root
 
-  install -m 0644 "$BUNDLE_DIR/nocapos.service" "$UNIT"
+  install_atomic 0644 "$BUNDLE_DIR/nocapos.service" "$UNIT"
   systemctl daemon-reload
   systemctl enable nocapos >/dev/null
   systemctl restart nocapos

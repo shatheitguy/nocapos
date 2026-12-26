@@ -1,6 +1,7 @@
 package osimage
 
 import (
+	"alfaos/alfad/internal/fsutil"
 	"encoding/json"
 	"errors"
 	"os"
@@ -79,7 +80,7 @@ func WriteSeed(dataRoot string, s *Seed) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dataRoot, SeedName), b, 0o600)
+	return fsutil.WriteFile(filepath.Join(dataRoot, SeedName), b, 0o600)
 }
 
 // ReadSeed returns the installer's seed, or nil when there is none.

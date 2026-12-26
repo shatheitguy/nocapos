@@ -653,9 +653,11 @@ export class Calc {
       }
       for (let c = r.c1; c <= r.c2; c++) yield row[c] ? this.value(r.si, i, c) : null;
     }
-    // Rows past the end are empty.
+    // Rows past the end are empty. Capped in cells too, so a whole-sheet
+    // range (A1:XFD1048576) can't freeze the tab yielding billions of blanks.
+    const w = r.c2 - r.c1 + 1;
     for (let i = Math.max(r2 + 1, r.r1); i <= r.r2 && i < r.r1 + 1_100_000; i++) {
-      if (i - r2 > 200_000) break;
+      if (i - r2 > 200_000 || (i - r2) * w > 2_000_000) break;
       for (let c = r.c1; c <= r.c2; c++) yield null;
     }
   }
@@ -782,8 +784,9 @@ function lookupIn(c: Calc, r: Range, x: FVal, exact: boolean, vertical: boolean)
 const FUNCS: Record<string, Fn> = {
   SUM: agg((xs) => xs.reduce((a, b) => a + b, 0)),
   AVERAGE: agg((xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : ERR.div0)),
-  MIN: agg((xs) => (xs.length ? Math.min(...xs) : 0)),
-  MAX: agg((xs) => (xs.length ? Math.max(...xs) : 0)),
+  // A loop, not Math.min(...xs): spreading a long column overflows the stack.
+  MIN: agg((xs) => (xs.length ? xs.reduce((a, b) => (b < a ? b : a)) : 0)),
+  MAX: agg((xs) => (xs.length ? xs.reduce((a, b) => (b > a ? b : a)) : 0)),
   PRODUCT: agg((xs) => xs.reduce((a, b) => a * b, 1)),
   MEDIAN: agg((xs) => {
     if (!xs.length) return ERR.num;

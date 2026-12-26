@@ -1,6 +1,7 @@
 package dnsblock
 
 import (
+	"alfaos/alfad/internal/fsutil"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -308,9 +309,5 @@ func saveSettings(dir string, s Settings) error {
 	if err != nil {
 		return err
 	}
-	tmp := filepath.Join(dir, "settings.json.tmp")
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, filepath.Join(dir, "settings.json"))
+	return fsutil.WriteFile(filepath.Join(dir, "settings.json"), b, 0o600)
 }

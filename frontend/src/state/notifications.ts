@@ -92,7 +92,7 @@ export const useNotifications = create<Store>((set, get) => ({
   centerOpen: false,
   load: async () => {
     const r = await notifyApi.list();
-    if (r.ok) set({ items: [...get().items.filter((n) => !isServerId(n.id)), ...r.data.items], unread: r.data.unread });
+    if (r.ok) set({ items: [...get().items.filter((n) => !isServerId(n.id)), ...(r.data?.items ?? [])], unread: r.data?.unread ?? 0 });
   },
   dismissBanner: (id) => set({ banners: get().banners.filter((b) => b.id !== id) }),
   setCenter: (open) => {

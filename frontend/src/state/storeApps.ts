@@ -20,7 +20,7 @@ export const useStoreApps = create<StoreApps>((set) => ({
   loaded: false,
   load: async () => {
     const r = await storeApi.list();
-    if (r.ok) set({ apps: r.data.apps, loaded: true });
+    if (r.ok) set({ apps: r.data?.apps ?? [], loaded: true });
   },
 }));
 

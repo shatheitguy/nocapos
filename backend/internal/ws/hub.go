@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -219,7 +220,11 @@ func (h *Hub) drop(c *client) {
 }
 
 func (h *Hub) runFeed(ctx context.Context, f *feed, src Source) {
-	err := src(ctx, func(v any) { h.broadcast(f, v) })
+	err := h.runSource(ctx, f, src)
+	// Read before f.cancel below, which cancels this same ctx: otherwise a
+	// feed that ended on its own (Docker went away, a log stream closed)
+	// would look stopped-by-us and its subscribers would never hear "end".
+	stopped := ctx.Err() != nil
 
 	h.mu.Lock()
 	if h.feeds[f.key] == f {
@@ -235,7 +240,7 @@ func (h *Hub) runFeed(ctx context.Context, f *feed, src Source) {
 	h.mu.Unlock()
 	f.cancel()
 
-	if ctx.Err() != nil { // stopped because nobody listens, or shutdown
+	if stopped { // stopped because nobody listens, or shutdown
 		return
 	}
 	end := Message{Type: "end", Topic: f.topic}
@@ -246,6 +251,19 @@ func (h *Hub) runFeed(ctx context.Context, f *feed, src Source) {
 	for _, c := range subs {
 		c.reply(end)
 	}
+}
+
+// runSource runs a feed's source. A source that panics ends only its own
+// feed (subscribers get an "end" and may subscribe again); it must not take
+// the whole of alfad down with it.
+func (h *Hub) runSource(ctx context.Context, f *feed, src Source) (err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			h.log.Error("ws feed panicked", "topic", f.topic, "panic", v, "stack", string(debug.Stack()))
+			err = errors.New("this live feed stopped unexpectedly")
+		}
+	}()
+	return src(ctx, func(v any) { h.broadcast(f, v) })
 }
 
 func (h *Hub) broadcast(f *feed, v any) {
