@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -19,8 +20,14 @@ func randomKey(n int) []byte {
 	return b
 }
 
-// streamTransport talks to the loopback noVNC bridges.
-var streamTransport = &http.Transport{}
+// streamTransport talks to the loopback noVNC bridges. A bridge that
+// accepts but never answers doesn't hold a request forever, and idle
+// connections to bridges that have gone away are let go.
+var streamTransport = &http.Transport{
+	DialContext:           (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
+	ResponseHeaderTimeout: 30 * time.Second,
+	IdleConnTimeout:       90 * time.Second,
+}
 
 // proxyStream reverse-proxies a loopback noVNC bridge under prefix (streamed
 // Linux apps). Callers have checked who may reach it.
