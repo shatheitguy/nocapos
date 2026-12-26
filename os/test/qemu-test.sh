@@ -116,6 +116,10 @@ code80="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$HTTP_PORT/")
 case "$code80" in 301 | 302 | 307 | 308) ;; *) fail ":80 answered $code80, not a redirect" ;; esac
 echo "NoCapOS is up: :443 OK, :80 redirects ($code80)"
 
+# ---- 2b. the Screen app's screen server ----------------------------------------
+log "The screen server attaches to a compositor (Screen app)"
+vssh 'sh -s' <"$OS/test/screen-check.sh" || fail "the Screen app's screen server (wayvnc) doesn't work on the device"
+
 # ---- 3. settings and data survive a restart ----------------------------------
 log "Settings and data survive a restart"
 # The hostname the way NoCapOS's Settings changes it (a new /etc/hostname).

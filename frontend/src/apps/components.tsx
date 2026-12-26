@@ -20,7 +20,9 @@ const LOADERS: Record<string, () => Promise<AppBody>> = {
   nativeapp: () => import('./NativeAppWindow').then((m) => m.NativeAppWindow),
   backups: () => import('./Backups').then((m) => m.Backups),
   remotedesktop: () => import('./RemoteDesktop').then((m) => m.RemoteDesktop),
-  nocapdesktop: () => import('./NocapDesktop').then((m) => m.NocapDesktop),
+  screen: () => import('./Screen').then((m) => m.Screen),
+  // The earlier name of the same window (saved layouts, older links).
+  nocapdesktop: () => import('./Screen').then((m) => m.Screen),
   files: () => import('./Files').then((m) => m.Files),
   terminal: () => import('./Terminal').then((m) => m.Terminal),
   monitor: () => import('./Monitor').then((m) => m.Monitor),

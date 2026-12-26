@@ -74,6 +74,7 @@ const paths: Record<string, string> = {
   clipboard: 'M8 4h8v3H8zM8 5.5H5V21h14V5.5h-3',
   edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
   eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  pointer: 'M5 3l14 7.2-6.3 2-2.6 6.3z',
   home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z',
   drive: 'M3 14h18v6H3zM5 14l2.5-9h9L19 14M7 17h.01',
   save: 'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6',

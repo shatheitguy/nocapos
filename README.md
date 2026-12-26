@@ -64,6 +64,9 @@ settings and files are kept.
   and armv7.
 - **NoCap Desktop** on the physical screen, and the **web OS** from any browser: windows, dock, widgets,
   Files, Photos, Terminal, Settings, and a private space for each person.
+- **Screen** — watch the server's own monitor live from any browser (the sign-in screen, whoever is
+  signed in, any of its monitors), and take control when you choose. Admins only; whoever is watching
+  shows on the screen itself and in the activity log, and the owner can turn it off.
 - **Storage** — ZFS pools (mirror, RAIDZ1/2), snapshots with schedules, rollback and clones, encrypted
   folders, scrubs, disk health, cache drives and a mirrored boot drive. Erasing always needs a typed
   confirmation.

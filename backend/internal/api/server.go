@@ -118,6 +118,7 @@ type Server struct {
 	failover         failoverState      // failover pair: keeping a linked server in sync
 	failoverFiles    failoverFilesState // and its files (failover_files.go)
 	failoverTake     takeoverState      // and taking over (failover_takeover.go)
+	screen           screenState        // the Screen app: streams and who's watching
 }
 
 // New builds the API server. ctx bounds the lifetime of WebSocket feeds.
@@ -288,6 +289,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("PUT /api/v1/system/boot-details", s.admin(s.bootDetailsSet))
 	// The NoCap Desktop window: the screen itself, through the Remote Desktop engine.
 	mux.Handle("POST /api/v1/system/desktop/view", s.admin(s.desktopView))
+	// The Screen app: the screen live in the browser (screen_handlers.go).
+	s.screenRoutes(mux)
 	// Is NoCap Desktop really on the screen: repair it, read its diagnostics.
 	mux.Handle("POST /api/v1/system/desktop/repair", s.admin(s.desktopRepair))
 	mux.Handle("GET /api/v1/system/desktop/diagnostics", s.admin(s.desktopDiagnostics))

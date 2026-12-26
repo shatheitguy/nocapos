@@ -33,6 +33,7 @@ import { Launcher } from './Launcher';
 import { Spotlight } from './Spotlight';
 import { useSpotlight } from '../state/spotlight';
 import { MenuBar } from './MenuBar';
+import { ScreenWatch } from './ScreenWatch';
 import { PowerOverlay } from './PowerOverlay';
 import { Screensaver } from './Screensaver';
 import { Shelf } from './Shelf';
@@ -330,6 +331,11 @@ export function Desktop({ user, onLock }: { user: User; onLock: () => void }) {
       {chromePart && (
         <>
           <PowerOverlay />
+          {surface === 'chrome' && (
+            <ErrorBoundary title="Screen viewers" fallback="hidden">
+              <ScreenWatch />
+            </ErrorBoundary>
+          )}
           <ErrorBoundary title="Notifications" fallback="hidden">
             <NotificationLayer />
           </ErrorBoundary>
