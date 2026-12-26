@@ -1,6 +1,7 @@
 package netdrive
 
 import (
+	"alfaos/alfad/internal/fsutil"
 	"context"
 	"errors"
 	"fmt"
@@ -748,9 +749,5 @@ func (m *Manager) listed(list, name string) bool {
 }
 
 func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
-	tmp := path + ".nocapos-tmp"
-	if err := os.WriteFile(tmp, data, perm); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return fsutil.WriteFile(path, data, perm)
 }

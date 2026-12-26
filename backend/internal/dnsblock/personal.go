@@ -1,6 +1,7 @@
 package dnsblock
 
 import (
+	"alfaos/alfad/internal/fsutil"
 	"context"
 	"encoding/json"
 	"errors"
@@ -149,11 +150,7 @@ func (p *personalStore) saveLocked() error {
 	if err != nil {
 		return err
 	}
-	tmp := p.path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, p.path)
+	return fsutil.WriteFile(p.path, b, 0o600)
 }
 
 func userScope(id string) string   { return "user:" + id }

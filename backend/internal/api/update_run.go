@@ -1,6 +1,7 @@
 package api
 
 import (
+	"alfaos/alfad/internal/fsutil"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -258,7 +259,7 @@ func (s *Server) versionSince() time.Time {
 	}
 	v = versionSeen{Version: s.Version, Since: time.Now().UTC()}
 	if b, err := json.Marshal(v); err == nil {
-		os.WriteFile(path, b, 0o600) //nolint:errcheck
+		fsutil.WriteFile(path, b, 0o600) //nolint:errcheck
 	}
 	return v.Since
 }
@@ -471,7 +472,7 @@ func (s *Server) updateRunStatus() updateRunStatus {
 			res = &updateResult{OK: false, From: lock.From, To: lock.To, ExitCode: -1, FinishedAt: time.Now().UTC(),
 				Error: "The updater stopped before it finished."}
 			if b, err := json.Marshal(res); err == nil {
-				os.WriteFile(s.updateResultPath(), b, 0o600) //nolint:errcheck
+				fsutil.WriteFile(s.updateResultPath(), b, 0o600) //nolint:errcheck
 			}
 		}
 		os.Remove(s.updateLockPath())

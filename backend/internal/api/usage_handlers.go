@@ -1,10 +1,10 @@
 package api
 
 import (
+	"alfaos/alfad/internal/fsutil"
 	"context"
 	"errors"
 	"net/http"
-	"os"
 	"time"
 
 	"alfaos/alfad/internal/accounts"
@@ -133,7 +133,7 @@ func (s *Server) applySeed(ctx context.Context) {
 		}
 	}
 	if seed.Keyboard != "" {
-		if err := os.WriteFile("/etc/default/keyboard", []byte(osimage.KeyboardFile(seed.Keyboard, seed.Variant)), 0o644); err != nil {
+		if err := fsutil.WriteFile("/etc/default/keyboard", []byte(osimage.KeyboardFile(seed.Keyboard, seed.Variant)), 0o644); err != nil {
 			s.Log.Warn("installer seed: keyboard", "err", err)
 		}
 	}

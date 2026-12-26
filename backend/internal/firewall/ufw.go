@@ -1,6 +1,7 @@
 package firewall
 
 import (
+	"alfaos/alfad/internal/fsutil"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -459,11 +460,7 @@ func writeFileAtomic(path string, b []byte) error {
 	if st, err := os.Stat(path); err == nil {
 		mode = st.Mode().Perm()
 	}
-	tmp := path + ".nocap-tmp"
-	if err := os.WriteFile(tmp, b, mode); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return fsutil.WriteFile(path, b, mode)
 }
 
 // risky starts (or extends) the keep-or-undo window before a change. The
