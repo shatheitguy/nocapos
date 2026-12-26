@@ -62,6 +62,10 @@ type RemoteTarget struct {
 	// sign-in screen.
 	Session string
 	SignIn  bool
+	// Socket and Control: wayvnc's own sockets (Wayland sessions only),
+	// for the Screen app's direct stream and its monitor picker.
+	Socket  string
+	Control string
 }
 
 // ErrRemoteOff: NoCap Desktop is off, so there's no screen to show.
@@ -212,8 +216,11 @@ func screenUnitArgs() []string {
 // picture (--render-cursor): with wayvnc 0.9.1 on Debian 13 that path fails
 // in pixman and crashes wayvnc as soon as a viewer connects, so "Open
 // screen" only ever showed Reconnect. The viewer draws the pointer itself.
+// The control socket (ctl.sock, in the same private folder) lets alfad list
+// the screen's monitors and pick the one shown; up to 60 pictures a second.
 func WayvncArgs(dir string) []string {
-	return []string{"wayvnc", "--config=" + path.Join(dir, "config"), "--unix-socket", path.Join(dir, "vnc.sock")}
+	return []string{"wayvnc", "--config=" + path.Join(dir, "config"), "--socket=" + path.Join(dir, "ctl.sock"),
+		"--max-fps=60", "--unix-socket", path.Join(dir, "vnc.sock")}
 }
 
 // mirrorWayland runs wayvnc inside session s (as its owner) and puts the
@@ -271,7 +278,7 @@ func (d *Desktop) mirrorWayland(ctx context.Context, s Session, env map[string]s
 		return RemoteTarget{}, err
 	}
 	d.mirror.proxy = closer
-	return RemoteTarget{Protocol: "vnc", Port: ScreenVNCPort, Password: pw}, nil
+	return RemoteTarget{Protocol: "vnc", Port: ScreenVNCPort, Password: pw, Socket: sock, Control: path.Join(dir, "ctl.sock")}, nil
 }
 
 // serveScreen puts the password in front of wayvnc's socket on addr.

@@ -287,6 +287,10 @@ func (s *Server) desktopView(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
+	if !s.screenEnabled(r.Context()) {
+		writeError(w, http.StatusForbidden, "screen_off", "Showing the screen is turned off in Settings → This Screen & Access.")
+		return
+	}
 	t, err := s.desktop.RemoteView(r.Context())
 	uid := userFrom(r.Context()).ID
 	s.audit(r, uid, "system.desktop_view", t.Protocol, err == nil, errText(err))

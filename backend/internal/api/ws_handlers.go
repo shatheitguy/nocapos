@@ -61,6 +61,7 @@ func (s *Server) wsConnect(w http.ResponseWriter, r *http.Request) {
 //	link.phone               any user   their phones' notifications and state changed, links handed over
 //	notes                    any user   their Sticky Notes changed, or a reminder came due
 //	me.prefs                 any user   their preferences changed in another window
+//	screen.watchers          any user   who is watching (or controlling) the server's screen
 func (s *Server) resolveTopic(topic string, u *store.User) (ws.Subscription, error) {
 	// Re-read the person: a connection outlives role changes.
 	cur, err := s.currentUser(context.Background(), u.ID, "", false)
@@ -86,6 +87,9 @@ func (s *Server) resolveTopic(topic string, u *store.User) (ws.Subscription, err
 	}
 	if name == "me.prefs" && arg == "" {
 		return ws.Subscription{Shared: false, Source: s.prefsSource(u.ID)}, nil
+	}
+	if name == "screen.watchers" && arg == "" {
+		return ws.Subscription{Shared: true, Source: s.screenWatchersSource}, nil
 	}
 	if u.Role != store.RoleAdmin {
 		return ws.Subscription{}, errForbidden
