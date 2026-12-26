@@ -56,11 +56,12 @@ func Watch(ctx context.Context, root string, changed func(rel string)) error {
 		})
 	}
 	add(root)
+	// The reading goroutine owns the descriptor and closes it when it stops
+	// (the poll wakes up every second to look at ctx). Closing it from
+	// another goroutine could let the number be reused by an unrelated file
+	// or socket while this loop still polls and reads it.
 	go func() {
-		<-ctx.Done()
-		unix.Close(fd)
-	}()
-	go func() {
+		defer unix.Close(fd)
 		buf := make([]byte, 64<<10)
 		pfd := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
 		for ctx.Err() == nil {

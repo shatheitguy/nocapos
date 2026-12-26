@@ -41,3 +41,20 @@ func TestSessionUnitsRestart(t *testing.T) {
 		t.Error("nocap-lock-start doesn't wait for the lock or restart it")
 	}
 }
+
+// NoCapOS itself always comes back after it stops on its own, and systemd
+// never gives up restarting it (script installs and the image OS alike).
+func TestNocaposUnitRestarts(t *testing.T) {
+	for _, u := range []string{"deploy/nocapos.service", "os/packaging/nocapos-core/root/usr/lib/systemd/system/nocapos.service"} {
+		src := readRepo(t, u)
+		for _, want := range []string{"\nRestart=always\n", "\nStartLimitIntervalSec=0\n", "\nRestartMaxDelaySec=", "\nLimitNOFILE="} {
+			if !strings.Contains(src, want) {
+				t.Errorf("%s lacks %q", u, strings.TrimSpace(want))
+			}
+		}
+		unit, _, _ := strings.Cut(src, "[Service]")
+		if !strings.Contains(unit, "StartLimitIntervalSec=0") {
+			t.Errorf("%s: StartLimitIntervalSec belongs in [Unit]", u)
+		}
+	}
+}
