@@ -36,6 +36,8 @@ export const useSystem = create<SystemStore>((set) => ({
   setInfo: (info) => set({ info }),
   push: (s) =>
     set((st) => {
+      // An empty or partial snapshot (server restarting) is skipped, not a crash.
+      if (!s?.cpu || !s.memory) return {};
       const net = s.network ?? [];
       const sample: Sample = {
         t: new Date(s.time).getTime(),

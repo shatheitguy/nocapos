@@ -334,3 +334,43 @@ test('CSV files open day-first and keep text as text', () => {
   assert.equal(row[2]?.v, '00123');
   assert.equal(row[3]?.v, 1500);
 });
+
+test('MIN and MAX of a long column do not overflow the stack', () => {
+  let wb = emptyBook();
+  const changes: [number, number, Cell][] = [];
+  for (let r = 0; r < 200_000; r++) changes.push([r, 0, { v: r - 5 }]);
+  changes.push([0, 1, { v: null, f: 'MAX(A:A)' }], [1, 1, { v: null, f: 'MIN(A1:A200000)' }]);
+  wb = setCells(wb, 0, changes);
+  const calc = new Calc(wb);
+  assert.equal(calc.value(0, 0, 1), 199_994);
+  assert.equal(calc.value(0, 1, 1), -5);
+});
+
+test('a whole-sheet range finishes quickly', () => {
+  let wb = emptyBook();
+  wb = setCells(wb, 0, [
+    [0, 0, { v: 1 }],
+    [0, 1, { v: null, f: 'COUNTBLANK(C1:XFD1048576)' }],
+  ]);
+  const t = Date.now();
+  const v = new Calc(wb).value(0, 0, 1);
+  assert.equal(typeof v, 'number');
+  assert.ok(Date.now() - t < 5000);
+});
+
+test('a file with damaged Sheets settings or a missing sheet still opens', () => {
+  const xb = X.utils.book_new();
+  X.utils.book_append_sheet(xb, X.utils.aoa_to_sheet([[1, 2]]), 'One');
+  xb.Custprops = { NoCapSheets: JSON.stringify({ v: 1, sheets: [{ freeze: 1, rules: { col: 1 } }] }) };
+  const bytes = X.write(xb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+  const wb = readBook(bytes, 'odd.xlsx', X);
+  assert.equal(wb.sheets[0].freeze, 1);
+  assert.deepEqual(wb.sheets[0].rules, []);
+  assert.equal(wb.sheets[0].rows[0]?.[1]?.v, 2);
+
+  // A library result that names a sheet it doesn't hold.
+  const fake = { ...X, read: () => ({ SheetNames: ['Gone'], Sheets: {} }) } as unknown as typeof X;
+  const gone = readBook(new Uint8Array([1]), 'gone.xlsx', fake);
+  assert.equal(gone.sheets[0].name, 'Gone');
+  assert.equal(gone.sheets[0].rows.length, 0);
+});

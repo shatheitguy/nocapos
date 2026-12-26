@@ -83,7 +83,7 @@ export function Spotlight({ isAdmin, onLock }: { isAdmin: boolean; onLock: () =>
   useEffect(() => {
     focusUnlessTouch(input.current);
     // Everyone: the server only lists the installed apps each person may use.
-    void storeApi.list().then((r) => r.ok && setStore(r.data.apps));
+    void storeApi.list().then((r) => r.ok && setStore(r.data?.apps ?? []));
   }, []);
 
   // File names come from the server's index (debounced).
@@ -97,8 +97,8 @@ export function Spotlight({ isAdmin, onLock }: { isAdmin: boolean; onLock: () =>
     const t = window.setTimeout(async () => {
       const r = await api<{ results: FileHit[]; building: boolean; indexed: number }>(`/api/v1/files/search?${new URLSearchParams({ q: needle, limit: '12' })}`);
       if (live && r.ok) {
-        setFiles(r.data.results);
-        setFilesInfo({ building: r.data.building, indexed: r.data.indexed });
+        setFiles(r.data?.results ?? []);
+        setFilesInfo({ building: !!r.data?.building, indexed: r.data?.indexed ?? 0 });
       }
     }, 140);
     return () => {
