@@ -245,7 +245,14 @@ release's images, run it again with `force`.
 `nocapos-VERSION-amd64.iso` (made by `scripts/make-iso.sh` from the PC
 image) is one hybrid ISO for UEFI and BIOS PCs: burn it, write it to a USB
 stick, or let a tool copy its files onto one. GRUB starts at once (Shift
-shows a menu with a safe-graphics entry); the disc's start-up
+shows a menu with a safe-graphics entry). However the stick was made, the
+disc is found by a file unique to the build, never by its volume name
+(`iso/make-disc.sh`): raw writers keep the hybrid disc as it is; file-copy
+writers get a self-contained GRUB for UEFI (`EFI/BOOT/BOOTX64.EFI`, every
+module built in) and a Syslinux start for BIOS (`isolinux/`); the disc has
+no `boot/grub/i386-pc` on purpose, so no writer puts a GRUB core of another
+version in front of it. Every file stays under FAT32's 4 GiB limit, and the
+ISO also starts as a file on a multi-image stick. The disc's start-up
 (`iso/initramfs/nocaplive`, an initramfs-tools boot script) finds the disc,
 runs the system image from it (`nocapos/system.img`, with a scratch layer in
 memory) and marks it as the installer, so the same setup as on the USB stick
@@ -257,8 +264,13 @@ Unattended install, for tests: a separate drive labelled `NOCAPAUTO` with an
 `autoinstall.json` (the setup's answers, naming the target drive, plus
 `boot_args` and `then`) installs without anyone at the screen
 (`backend/cmd/nocap-installer/auto.go`). `test/iso-test.sh` uses it in CI,
-with UEFI and with BIOS: install onto a blank drive, then the drive starts to
-the sign-in screen with NoCapOS answering.
+with UEFI and with BIOS, from a DVD, from a raw-written stick and from
+sticks made like file-copy writers make them (`test/make-stick.sh`: FAT32,
+renamed volume, Syslinux or GRUB from the test machine): install onto a
+blank drive, then the drive starts to the sign-in screen with NoCapOS
+answering. `test/disc-smoke.sh` checks every start quickly with a stand-in
+kernel. The setup never offers the stick it runs from, whatever it's called
+(it's the drive holding the disc's mount).
 
 ### The USB stick
 

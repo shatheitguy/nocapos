@@ -1,8 +1,19 @@
 #!/usr/bin/env bash
-# iso-test.sh ISO uefi|bios|uefi-locked: the installer disc, end to end, in
-# QEMU. uefi-locked installs with "Lock my drive" (a passphrase), which the
-# test types at the unlock prompt of the installed drive.
-#   1. the disc starts (UEFI: OVMF; BIOS: SeaBIOS) into the setup, with a
+# iso-test.sh ISO MODE: the installer disc, end to end, in QEMU. MODE is how
+# the disc reaches the PC, and the firmware (UEFI: OVMF; BIOS: SeaBIOS):
+#   uefi, bios            a DVD
+#   uefi-locked           a DVD; installs with "Lock my drive" (a
+#                         passphrase), which the test types at the unlock
+#                         prompt of the installed drive
+#   raw-uefi, raw-bios    a USB stick the ISO was written to byte for byte
+#   copy-uefi, copy-bios  a USB stick made the way file-copy USB writers
+#                         make one (os/test/make-stick.sh): the ISO's files on
+#                         FAT32 under another volume name, with Syslinux boot
+#                         code from this machine
+#   copy-bios-grub        the same with this machine's GRUB installed onto
+#                         the stick instead (its own core and modules)
+# Steps:
+#   1. the disc starts into the setup, with a
 #      blank 40 GB drive and a small drive labelled NOCAPAUTO holding the
 #      answers, so the setup installs by itself (cmd/nocap-installer/auto.go)
 #      and powers off; a screenshot of the setup screen is kept;
@@ -17,12 +28,17 @@
 set -euo pipefail
 
 iso="$(realpath "${1:?iso}")"
-mode="${2:?uefi, bios or uefi-locked}"
-fwmode=uefi; locked=false
+mode="${2:?uefi, bios, uefi-locked, raw-uefi, raw-bios, copy-uefi, copy-bios or copy-bios-grub}"
+fwmode=uefi; locked=false; medium="cd"
 case "$mode" in
   uefi) ;;
   bios) fwmode=bios ;;
   uefi-locked) locked=true ;;
+  raw-uefi) medium=raw ;;
+  raw-bios) medium=raw; fwmode=bios ;;
+  copy-uefi) medium=copy ;;
+  copy-bios) medium=copy; fwmode=bios ;;
+  copy-bios-grub) medium=copy-grub; fwmode=bios ;;
   *) echo "unknown mode $mode" >&2; exit 2 ;;
 esac
 OS="$(cd "$(dirname "$0")/.." && pwd)"
@@ -31,7 +47,14 @@ WORK="$BUILD/iso-$mode"
 SHOTS="$BUILD/screenshots"
 HTTPS_PORT=9443 HTTP_PORT=9080
 [ "$mode" = bios ] && { HTTPS_PORT=9444; HTTP_PORT=9081; }
-[ "$mode" = uefi-locked ] && { HTTPS_PORT=9445; HTTP_PORT=9082; }
+case "$mode" in
+  uefi-locked) HTTPS_PORT=9445; HTTP_PORT=9082 ;;
+  raw-uefi) HTTPS_PORT=9446; HTTP_PORT=9083 ;;
+  raw-bios) HTTPS_PORT=9447; HTTP_PORT=9084 ;;
+  copy-uefi) HTTPS_PORT=9448; HTTP_PORT=9085 ;;
+  copy-bios) HTTPS_PORT=9449; HTTP_PORT=9086 ;;
+  copy-bios-grub) HTTPS_PORT=9450; HTTP_PORT=9087 ;;
+esac
 INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-3600}"
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-1500}"
 log() { printf '\n==> [%s] %s\n' "$mode" "$*"; }
@@ -136,8 +159,19 @@ PY
 }
 
 # ---- 1. the disc: setup, unattended install --------------------------------------------
-log "Starting the installer disc ($(du -h --apparent-size "$iso" | cut -f1))"
-boot_disc=(-drive "file=$iso,format=raw,if=none,id=cd,media=cdrom,readonly=on" -device "ide-cd,drive=cd,bootindex=0")
+log "Starting the installer disc ($(du -h --apparent-size "$iso" | cut -f1), as: $medium)"
+case "$medium" in
+  cd) boot_disc=(-drive "file=$iso,format=raw,if=none,id=cd,media=cdrom,readonly=on" -device "ide-cd,drive=cd,bootindex=0") ;;
+  raw) stick="$iso" ;;
+  copy) bash "$OS/test/make-stick.sh" "$iso" "$WORK/stick.img" syslinux || fail "couldn't make the USB stick" ;;
+  copy-grub) bash "$OS/test/make-stick.sh" "$iso" "$WORK/stick.img" grub || fail "couldn't make the USB stick" ;;
+esac
+if [ "$medium" != cd ]; then
+  [ "$medium" = raw ] || stick="$WORK/stick.img"
+  # Read-only: the setup must neither need to write to it nor install onto it.
+  boot_disc=(-device "qemu-xhci,id=xhci" -drive "file=$stick,format=raw,if=none,id=usb,readonly=on"
+    -device "usb-storage,bus=xhci.0,drive=usb,removable=on,bootindex=0")
+fi
 qemu install "${boot_disc[@]}" \
   -drive "file=$WORK/target.qcow2,format=qcow2,if=none,id=t" -device virtio-blk-pci,drive=t,serial=nocap-target,bootindex=5 \
   -drive "file=$WORK/auto.img,format=raw,if=none,id=a" -device virtio-blk-pci,drive=a,serial=nocap-answers,bootindex=9
@@ -163,6 +197,9 @@ grep -a "nocaplive:\|nocap-installer:" "$WORK/serial-install.log" || true
 grep -q "nocap-installer: unattended install done" "$WORK/serial-install.log" || fail "the disc stopped before the install finished"
 grep -q "nocap-installer: installing from the installer disc\|nocaplive: the installer runs from" "$WORK/serial-install.log" ||
   fail "the setup didn't run from the disc"
+if [ "$medium" != cd ]; then
+  grep -a -q "nocaplive: the installer runs from /dev/sd" "$WORK/serial-install.log" || fail "the setup didn't run from the USB stick"
+fi
 log "Installed in about $t s"
 
 # ---- 2. the installed drive on its own ---------------------------------------------------
@@ -242,7 +279,7 @@ QEMU_PID=""
 log "Checking the installed drive's layout"
 qemu-img convert -O raw "$WORK/target.qcow2" "$WORK/target.raw"
 sfdisk -d "$WORK/target.raw" | tee "$WORK/target.sfdisk"
-python3 - "$WORK/target.sfdisk" "$mode" <<'PY' || fail "unexpected partition layout"
+python3 - "$WORK/target.sfdisk" "$fwmode" <<'PY' || fail "unexpected partition layout"
 import re, sys
 d = open(sys.argv[1]).read()
 parts = {int(m.group(1)): m.group(0) for m in re.finditer(r'(?m)^\S*?(\d+) : .*$', d)}
@@ -268,7 +305,7 @@ if [ "$locked" = true ]; then
   echo "data partition starts with: $magic"
   [ "$magic" = LUKS ] || fail "the data partition isn't locked (LUKS)"
 fi
-if [ "$mode" = bios ]; then
+if [ "$fwmode" = bios ]; then
   boot="$(dd if="$WORK/target.raw" bs=1 count=440 status=none | od -An -t x1 | tr -d ' \n' | sed 's/0//g')"
   [ -n "$boot" ] || fail "no BIOS boot code in the first sector"
   echo "BIOS boot code present"

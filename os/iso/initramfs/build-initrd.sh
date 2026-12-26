@@ -13,7 +13,7 @@ install -m 0644 /cfg/nocaplive /usr/share/initramfs-tools/scripts/nocaplive
 grep -v '^#' /cfg/modules >>/etc/initramfs-tools/modules
 sed -i 's/^MODULES=.*/MODULES=most/; s/^COMPRESS=.*/COMPRESS=gzip/' /etc/initramfs-tools/initramfs.conf
 sed -i 's/^#\?BUSYBOX=.*/BUSYBOX=y/' /etc/initramfs-tools/initramfs.conf
-# blkid (util-linux) for the unattended-install drive.
+# blkid (util-linux): which drives may hold the disc, and the unattended-install drive.
 cat >/etc/initramfs-tools/hooks/nocaplive <<'HOOK'
 #!/bin/sh
 [ "$1" = prereqs ] && exit 0
@@ -25,5 +25,5 @@ mkinitramfs -o "$out" "$kver"
 ls -la "$out"
 # What went in: the boot script, busybox, blkid, the disc's modules.
 lsinitramfs "$out" >/tmp/initrd.list
-grep -E 'scripts/nocaplive|bin/busybox|sbin/blkid|/(isofs|squashfs|overlay|loop|sr_mod|virtio_blk|ahci)\.ko' /tmp/initrd.list || true
+grep -E 'scripts/nocaplive|bin/busybox|sbin/blkid|/(isofs|squashfs|overlay|loop|sr_mod|virtio_blk|ahci|vfat|exfat|ntfs3|usb-storage|xhci-pci)\.ko' /tmp/initrd.list || true
 grep -q 'scripts/nocaplive' /tmp/initrd.list || { echo "the boot script isn't in the initramfs" >&2; exit 1; }

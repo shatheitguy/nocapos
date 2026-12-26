@@ -28,8 +28,11 @@ import (
 var version = "dev"
 
 // The installer's own mount points: the disk holding one is the USB stick
-// (or the installer disc, mounted by its start-up: os/iso/nocaplive).
-var bootMounts = []string{"/run/rugix/mounts/config", "/run/rugix/mounts/data", "/run/nocapos-live/medium"}
+// (or the installer disc, mounted by its start-up: os/iso/initramfs/nocaplive,
+// which also keeps the stick mounted when the disc is an ISO file on it).
+// Found by where they're mounted, never by a volume name: USB writers
+// rename the stick.
+var bootMounts = []string{"/run/rugix/mounts/config", "/run/rugix/mounts/data", "/run/nocapos-live/medium", "/run/nocapos-live/host"}
 
 func main() {
 	listen := flag.String("listen", "127.0.0.1:8790", "address to serve the setup on (loopback only)")
@@ -190,7 +193,9 @@ func (s *server) install(w http.ResponseWriter, r *http.Request) {
 			s.inst.Src.Disk = d.Path
 		}
 	}
-	if s.inst.Src.Disk == "" {
+	// From a DVD no listed disk is the boot disk (CD drives aren't listed);
+	// the disc's files are enough.
+	if s.inst.Src.Disk == "" && s.inst.Src.Media == "" {
 		writeErr(w, http.StatusConflict, "Couldn't find the drive the installer runs from.")
 		return
 	}

@@ -15,8 +15,9 @@
 #   nocapos/bios-mbr.bin     GRUB's BIOS boot code and core image, so the
 #   nocapos/bios-core.img    installed drive also starts without UEFI
 # The setup (cmd/nocap-installer) writes these onto the chosen drive.
-# Needs (Linux, sudo): losetup, sfdisk, unsquashfs, docker, grub-mkrescue
-# with grub-pc-bin and grub-efi-amd64-bin, xorriso, mtools.
+# Needs (Linux, sudo): losetup, sfdisk, unsquashfs, docker, grub-mkimage
+# with grub-pc-bin and grub-efi-amd64-bin, xorriso, mtools. The disc's own
+# boot loaders come from Debian 13 (made in a container).
 set -euo pipefail
 src="$(realpath "${1:?pc image}")"
 iso="$(realpath -m "${2:?iso}")"
@@ -25,7 +26,7 @@ ROOT="$(cd "$OS/.." && pwd)"
 VERSION="${VERSION:-$(tr -d '[:space:]' <"$ROOT/VERSION")}"
 
 need=()
-command -v grub-mkrescue >/dev/null || need+=(grub-common)
+command -v grub-mkimage >/dev/null || need+=(grub-common)
 [ -d /usr/lib/grub/i386-pc ] || need+=(grub-pc-bin)
 [ -d /usr/lib/grub/x86_64-efi ] || need+=(grub-efi-amd64-bin)
 command -v xorriso >/dev/null || need+=(xorriso)
@@ -135,10 +136,20 @@ echo "==> Disc"
 medium="$(head -c 8 /dev/urandom | od -An -t x1 | tr -d ' \n')"
 echo "$medium" >"$tree/nocapos/medium-id"
 echo "$VERSION" >"$tree/nocapos/VERSION"
-sed -e "s/@MEDIUM@/$medium/g" -e "s/@VERSION@/$VERSION/g" "$OS/iso/grub.cfg" >"$tree/boot/grub/grub.cfg"
 label="NOCAPOS_$(echo "$VERSION" | tr -c 'A-Za-z0-9\n' '_' | tr 'a-z' 'A-Z')"
 label="${label:0:32}"
-grub-mkrescue -o "$iso" "$tree" -- -volid "$label" 2>&1 | tail -n 5
+# In a Debian 13 container: the disc's GRUB and Syslinux are Debian's, the
+# same files Debian's own discs carry.
+mkdir -p "$(dirname "$iso")"
+docker run --rm -e "OWNER=$(id -u):$(id -g)" -v "$OS/iso:/iso:ro" -v "$tree:/tree" -v "$(dirname "$iso"):/out" debian:trixie bash -c '
+  set -e
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq
+  apt-get install -y -qq --no-install-recommends grub-common grub-pc-bin grub-efi-amd64-bin isolinux syslinux-common \
+    xorriso mtools dosfstools >/dev/null
+  dpkg-query -W grub-common isolinux
+  bash /iso/make-disc.sh /tree "/out/$1" "$2"
+  chown -R "$OWNER" /tree "/out/$1"' make-disc "$(basename "$iso")" "$label"
 ls -la "$tree/nocapos"
 size="$(stat -c %s "$iso")"
 echo "ISO: $iso ($((size / 1048576)) MiB)"

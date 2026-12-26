@@ -25,3 +25,4 @@ mmc_block
 sdhci_pci
 xhci_pci
 ehci_pci
+ntfs3
