@@ -22,6 +22,8 @@ type Quality = 'low' | 'balanced' | 'best';
 
 /** How many times in a row the app follows the screen before giving up. */
 const MAX_FOLLOW = 30;
+/** How many times a stream that never showed a picture is tried again. */
+const MAX_RETRY = 8;
 
 const QUALITY: Record<Quality, { quality: number; compression: number }> = {
   low: { quality: 3, compression: 9 },
@@ -107,7 +109,9 @@ export function Screen() {
     // The stream ended: connect again, to whatever the screen shows now.
     const follow = (why: 'switching' | 'retry') => {
       if (cancelled) return false;
-      if (follows.current >= MAX_FOLLOW) return false;
+      if (follows.current >= (why === 'retry' ? MAX_RETRY : MAX_FOLLOW)) return false;
+      // Never got a picture: maybe the desktop went off (the app then says so).
+      if (why === 'retry') void loadStatus();
       follows.current += 1;
       setPhase('switching');
       setMessage(t(why === 'switching' ? 'scr.switching' : 'scr.retrying'));
