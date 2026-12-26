@@ -371,38 +371,59 @@ func TestModifyArgs(t *testing.T) {
 }
 
 func TestChangeIPv4RevertsUnlessKept(t *testing.T) {
-	f := &fakeNM{answers: map[string]string{
+	f := &lockedNM{answers: map[string]string{
 		"nmcli -t -f ipv4.method,ipv4.addresses,ipv4.gateway,ipv4.dns connection show Wired": "ipv4.method:auto\nipv4.addresses:\nipv4.gateway:--\nipv4.dns:",
 	}}
-	withFake(t, f)
+	withLockedFake(t, f)
 	newCfg := IPv4Config{Method: "manual", Address: "192.168.1.50/24", Gateway: "192.168.1.1"}
+	ups := func() int { return strings.Count(f.joined(), "nmcli connection up Wired") }
 
-	// Not kept → applied, then reverted to DHCP.
-	if _, err := ChangeIPv4(context.Background(), "Wired", newCfg, 1500*time.Millisecond); err != nil {
+	// Not kept → applied, then reverted to DHCP (after the apply, never
+	// before it, even though the keep window is shorter than the apply delay).
+	if _, err := ChangeIPv4(context.Background(), "Wired", newCfg, 300*time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(2500 * time.Millisecond)
-	joined := strings.Join(f.calls, "\n")
-	if !strings.Contains(joined, "ipv4.method manual ipv4.addresses 192.168.1.50/24") {
+	waitFor(t, 10*time.Second, func() bool { return ups() >= 2 })
+	joined := f.joined()
+	applied := strings.Index(joined, "ipv4.method manual ipv4.addresses 192.168.1.50/24")
+	reverted := strings.Index(joined, "ipv4.method auto ipv4.addresses  ipv4.gateway ")
+	if applied < 0 {
 		t.Fatalf("change never applied:\n%s", joined)
 	}
-	if !strings.Contains(joined, "ipv4.method auto ipv4.addresses  ipv4.gateway ") {
-		t.Fatalf("change was not reverted:\n%s", joined)
+	if reverted < applied {
+		t.Fatalf("change was not reverted after being applied:\n%s", joined)
 	}
 
-	// Kept → no revert.
+	// Kept → no revert: once kept, the token is gone, so the timer can't
+	// put the old settings back.
+	f.mu.Lock()
 	f.calls = nil
-	tok, err := ChangeIPv4(context.Background(), "Wired", newCfg, 1500*time.Millisecond)
+	f.mu.Unlock()
+	tok, err := ChangeIPv4(context.Background(), "Wired", newCfg, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(1000 * time.Millisecond)
+	waitFor(t, 10*time.Second, func() bool { return ups() >= 1 })
 	if !KeepIPv4(tok) {
 		t.Fatal("keep failed")
 	}
-	time.Sleep(1200 * time.Millisecond)
-	if strings.Contains(strings.Join(f.calls, "\n"), "ipv4.method auto") {
-		t.Fatalf("kept change was reverted anyway:\n%s", strings.Join(f.calls, "\n"))
+	if KeepIPv4(tok) || RevertIPv4(tok) {
+		t.Fatal("a kept change is still pending")
+	}
+	if strings.Contains(f.joined(), "ipv4.method auto") {
+		t.Fatalf("kept change was reverted anyway:\n%s", f.joined())
+	}
+}
+
+// waitFor polls cond until it holds or d passes.
+func waitFor(t *testing.T, d time.Duration, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(d)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatal("timed out waiting")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 
