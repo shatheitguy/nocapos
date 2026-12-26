@@ -324,6 +324,23 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           ls -la /dev/kvm || echo "no KVM: the tests run emulated"
 
+      # Installing the VM tools can leave containers on this runner unable to
+      # look names up (apt then fails on snapshot.debian.org). Give Docker
+      # fixed resolvers and check a container can resolve before baking.
+      - name: Container DNS
+        run: |
+          sudo mkdir -p /etc/docker
+          cfg=/etc/docker/daemon.json
+          [ -s "$cfg" ] || echo '{}' | sudo tee "$cfg" >/dev/null
+          jq '.dns = ["1.1.1.1","8.8.8.8","9.9.9.9"]' "$cfg" | sudo tee "$cfg.new" >/dev/null
+          sudo mv "$cfg.new" "$cfg"
+          sudo systemctl restart docker
+          for i in 1 2 3 4 5 6; do
+            if docker run --rm debian:trixie getent hosts snapshot.debian.org; then exit 0; fi
+            sleep 10
+          done
+          echo "containers can't resolve snapshot.debian.org"; exit 1
+
       - name: Build the test images
         id: testimages
         run: |
