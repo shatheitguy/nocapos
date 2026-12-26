@@ -3,7 +3,7 @@
 # Multi-arch build (cross-compiled, no QEMU needed for the Go step):
 #   docker buildx build --platform linux/amd64,linux/arm64,linux/arm/v7 -t alfaos/alfad:dev .
 
-ARG GO_VERSION=1.25
+ARG GO_VERSION=1.27.5
 
 FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-alpine AS build
 ARG TARGETOS
