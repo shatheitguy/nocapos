@@ -1,0 +1,67 @@
+name: NoCapOS upgrade from a release
+
+# A machine installed from a published release's installer disc updates to
+# a newer system (os/test/upgrade-test.sh): to another published release,
+# through Software Update exactly as the owner does.
+on:
+  pull_request:
+    paths: ['os/test/upgrade-test.sh', 'backend/cmd/nocap-vmtest/**', '.github/workflows/os-upgrade.yml']
+  workflow_dispatch:
+    inputs:
+      from:
+        description: release whose installer disc is installed (empty = the newest with one)
+        type: string
+        default: ''
+      to:
+        description: release to update to through Software Update
+        type: string
+        default: v0.16.0
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    name: Upgrade ${{ inputs.from || 'v0.15.0' }} -> ${{ inputs.to || 'v0.16.0' }} (${{ matrix.firmware }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        firmware: [bios, uefi]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: QEMU, OVMF, KVM
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils ovmf mtools dosfstools xorriso >/dev/null
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          ls -la /dev/kvm || echo "no KVM: the test runs emulated"
+      - name: The older release's installer disc
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ inputs.from || 'v0.15.0' }}
+        run: |
+          mkdir -p os/build/old
+          gh release download "$FROM" -p 'nocapos-*-amd64.iso' -D os/build/old
+          ls -la os/build/old
+      - name: Install the old release, update it, check the new system
+        run: bash os/test/upgrade-test.sh os/build/old/*.iso ${{ matrix.firmware }} "release:${{ inputs.to || 'v0.16.0' }}"
+      - name: Logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-${{ matrix.firmware }}
+          path: |
+            os/build/screenshots/
+            os/build/upgrade-*/serial-*.log
+            os/build/upgrade-*/diag-*.txt
+            os/build/upgrade-*/*.json
+            os/build/iso-*/serial-*.log
+          if-no-files-found: ignore
+          retention-days: 30
