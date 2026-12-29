@@ -51,6 +51,8 @@ jobs:
             os/packaging/nocapos-image/root/usr/share/initramfs-tools/scripts/local-premount/*
       - name: etc-sync account merge
         run: bash os/test/etc-sync-test.sh
+      - name: The start-up picks the system of the boot partition (nocapos-root)
+        run: bash os/test/nocapos-root-test.sh
 
   # The installer disc's start, quickly: a disc around a stand-in kernel
   # starts as a DVD, a raw-written stick and a file-copied stick, with UEFI
