@@ -52,12 +52,24 @@ type State struct {
 // BootCheck is os-boot-check.json, written by /usr/lib/nocapos/health-commit
 // after a trial boot.
 type BootCheck struct {
-	OK        bool   `json:"ok"`
-	Version   string `json:"version"`
-	Group     string `json:"group"`
-	Reason    string `json:"reason"`
+	OK      bool   `json:"ok"`
+	Version string `json:"version"`
+	Group   string `json:"group"`
+	Reason  string `json:"reason"`
+	// Warning: kept, but something isn't right (desktop_not_starting: the
+	// screen's sign-in didn't come up; NoCapOS works in the browser).
+	Warning string `json:"warning,omitempty"`
+	// FailedUnits: the services that had failed when the check decided.
+	FailedUnits []string `json:"failed_units,omitempty"`
+	// Report: a report of the start was saved (ReportName in the data folder).
+	Report    string `json:"report,omitempty"`
 	CheckedAt string `json:"checked_at"`
 }
+
+// ReportName is the report of a trial start that went wrong, in the data
+// folder: written by health-commit, or by NoCapOS after going back when the
+// new system never got as far as its check (see SaveTrialReport).
+const ReportName = "os-boot-report.txt"
 
 // Slots is what Rugix Ctrl says about the boot groups.
 type Slots struct {
@@ -229,6 +241,7 @@ func (u *Updater) Restart(ctx context.Context) error {
 		return err
 	}
 	_ = os.Remove(u.bootCheckPath())
+	_ = os.Remove(u.reportPath())
 	return u.Ctrl.RestartIntoSpare(ctx)
 }
 

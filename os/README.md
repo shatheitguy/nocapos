@@ -107,7 +107,14 @@ From power-on to the sign-in screen nothing but NoCap shows: the PC's
 GRUB runs Rugix's A/B selection silently (`boot/pc/grub.cfg`, written onto
 the startup partition by `scripts/build.sh image`), the kernel boots quietly
 (`quiet splash loglevel=3`, NoCap console colours), and the NoCap boot
-splash (Plymouth) runs until NoCap Desktop's sign-in screen. Holding
+splash (Plymouth) runs until NoCap Desktop's sign-in screen. GRUB tells the
+kernel which boot partition it started from (`nocap.bootpart=2` or `3`), and
+the start-up (`nocapos-root`, an initramfs-tools script in `nocapos-image`)
+mounts the system partition that belongs to it (4 or 5). Rugix Ctrl counts
+partitions in disk order when it writes the spare system's `root=`; on a
+drive from the installer disc the BIOS boot partition (7) comes first on the
+disk, so that `root=` named the running system, and updates to 0.16.0 from
+0.15.0 came back up on the old system and were undone. Holding
 **Shift** while the PC starts shows the boot menu: NoCapOS, the other system
 (once), firmware settings, restart. The Pi's firmware rainbow is turned
 off, and the splash is the first thing it shows.
@@ -168,12 +175,23 @@ See also [Signing](#signing).
    a block index it only downloads the blocks that changed), then offers
    "Restart to finish".
 3. The restart boots the new slot once (Pi: firmware tryboot; PC: GRUB).
-4. `nocapos-boot-check.service` checks NoCapOS answers, its database is up
-   and NoCap Desktop's sign-in screen started (when the machine shows one).
-   All good: `rugix-ctrl system commit`. Otherwise it restarts, and the old
-   slot, still the default, comes back; Glow Up says the update was undone.
+4. `nocapos-boot-check.service` (`health-commit`) starts early, ordered after
+   nothing that can hang, and gives NoCapOS 15 minutes to answer (its
+   health check covers the database). NoCapOS answering decides:
+   `rugix-ctrl system commit`. NoCap Desktop's sign-in screen is checked
+   afterwards; if it doesn't come up, the new system is kept anyway and Glow
+   Up reports it (a graphics problem never throws the system away). When
+   NoCapOS doesn't answer, a report (failed services, what start-up still
+   waited for, the journal) is saved to `/var/lib/nocapos/os-boot-report.txt`
+   and the machine restarts; the old slot, still the default, comes back.
    A hang is caught by the watchdog, a kernel panic by `panic=10`: both
-   restart into the old slot too.
+   restart into the old slot too. If the new system never reached its
+   check, NoCapOS on the old one writes the report from the new system's
+   journal (`/var/log` is on the data partition).
+5. Glow Up says plainly that the version didn't start and was undone, names
+   the reason and the services that failed, offers "Try again" (or the newer
+   release, which is always offered), and "Save report" downloads the
+   report as a text file to pass on. Nothing is sent anywhere by itself.
 
 apt is not used on the device: system packages only change with a release.
 
@@ -226,13 +244,23 @@ an update; `/etc` settings come back through `etc-sync`.
 2. Run "NoCapOS image release" (`os-release.yml`) by hand. It builds the
    images from that tag (`os.yml` with `release: true`: both targets, all
    QEMU tests, including the installer disc's full install on UEFI and
-   BIOS), signs the bundles, and attaches:
+   BIOS, and the upgrade test below), signs the bundles, and attaches:
    - `nocapos-VERSION-amd64.iso` (the installer disc) and
      `nocapos-VERSION-pi-arm64.img.xz`, each with a `.sha256` file;
    - `nocapos-pc.rugixb`, `nocapos-pi.rugixb` (update bundles);
    - `nocapos-os.json` (the update manifest);
    - `nocapos-<target>.packages.tsv` (what's inside).
 3. It refreshes the APT repository (release `apt`).
+
+The upgrade test (`test/upgrade-test.sh`, os.yml's `upgrade` job, UEFI and
+BIOS) installs the newest published release from its installer disc, updates
+it to the bundle built in that run and restarts through Software Update. The
+new system must be kept (active and default system switched, the new version
+reported as updated), NoCapOS must answer, the NoCap sign-in must come up and
+the Screen app's live stream must show the screen. It drives the machine
+through its API (`backend/cmd/nocap-vmtest`: the root terminal and the Screen
+stream). `os-upgrade.yml` runs the same between two published releases, by
+hand.
 
 System images are never published automatically. A pre-release (beta)
 gets the same treatment and shows up on the beta channel. To redo a

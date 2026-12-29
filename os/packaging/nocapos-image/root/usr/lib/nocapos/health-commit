@@ -1,18 +1,26 @@
 #!/bin/sh
 # health-commit: after a system update, the new system boots once on trial.
 # This checks it: NoCapOS answers and its database is up (so its migrations
-# ran), and NoCap Desktop's sign-in screen started when this machine shows
-# one. All good: the new system becomes the default. Otherwise the machine
-# restarts into the previous system, which stayed the default, and NoCapOS
-# says so in Glow Up.
+# ran). That alone decides: the new system becomes the default. NoCap
+# Desktop's sign-in screen is checked too, but a screen or graphics problem
+# is only reported (Glow Up shows it), never a reason to throw the whole
+# system away: NoCapOS still answers in the browser and can repair it.
+# When NoCapOS doesn't answer in time, a report of what went wrong (failed
+# services, what start-up still waited for, the journal) is saved on the
+# data partition and the machine restarts into the previous system, which
+# stayed the default; Glow Up says so and shows the reason.
 #
 # A system that is already the default has nothing to prove: exit at once.
 set -u
 
 DATA="${NOCAP_DATA_DIR:-/var/lib/nocapos}"
 RESULT="$DATA/os-boot-check.json"
+REPORT="$DATA/os-boot-report.txt"
 HEALTH_URL="${NOCAP_HEALTH_URL:-http://127.0.0.1:8780/healthz}"
-TIMEOUT="${NOCAP_HEALTH_TIMEOUT:-300}"
+# Real machines can take long on their first start of a new system (many
+# apps in Docker, pools to import, slow disks): give NoCapOS 15 minutes.
+TIMEOUT="${NOCAP_HEALTH_TIMEOUT:-900}"
+DESKTOP_TIMEOUT="${NOCAP_DESKTOP_TIMEOUT:-240}"
 
 field() { sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p"; }
 image_version() { sed -n 's/^VERSION=//p' /usr/lib/nocapos/image-os 2>/dev/null | tr -d '"'; }
@@ -26,18 +34,53 @@ fi
 
 version="$(image_version)"
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
-write_result() {
+# Seconds since start-up: unlike the clock, it never jumps (a PC clock that
+# the network corrects by hours must not end the wait early).
+mono() { cut -d. -f1 /proc/uptime; }
+# Failed units as a JSON list (unit names need no escaping).
+failed_units() {
+  systemctl list-units --state=failed --no-legend --plain 2>/dev/null | awk '{print $1}' | head -n 12 |
+    sed 's/.*/"&"/' | paste -sd, -
+}
+write_result() { # ok reason warning
   mkdir -p "$DATA"
-  printf '{"ok":%s,"version":"%s","group":"%s","reason":"%s","checked_at":"%s"}\n' \
-    "$1" "$version" "$active" "$2" "$(now)" >"$RESULT.tmp" && mv -f "$RESULT.tmp" "$RESULT"
+  rep=""
+  [ -s "$REPORT" ] && rep="$(basename "$REPORT")"
+  printf '{"ok":%s,"version":"%s","group":"%s","reason":"%s","warning":"%s","failed_units":[%s],"report":"%s","checked_at":"%s"}\n' \
+    "$1" "$version" "$active" "$2" "$3" "$(failed_units)" "$rep" "$(now)" >"$RESULT.tmp" && mv -f "$RESULT.tmp" "$RESULT"
+  sync
+}
+save_report() { # what
+  mkdir -p "$DATA"
+  {
+    echo "NoCapOS $version (system $active): $1"
+    echo "Checked: $(now)"
+    echo
+    echo "== System"; uname -a; cat /proc/cmdline; uptime
+    rugix-ctrl system info 2>&1
+    echo
+    echo "== Failed services"; systemctl list-units --state=failed --no-legend --plain 2>&1
+    echo
+    echo "== Start-up still waiting for"; systemctl list-jobs --no-legend 2>&1 | head -n 40
+    echo
+    for u in $(systemctl list-units --state=failed --no-legend --plain 2>/dev/null | awk '{print $1}' | head -n 6) nocapos.service display-manager.service; do
+      echo "== $u"; systemctl status --no-pager -n 40 "$u" 2>&1 | head -n 60
+      echo
+    done
+    echo "== Warnings and errors (this start)"; journalctl -b -p warning --no-pager -o short-monotonic 2>&1 | tail -n 300
+    echo
+    echo "== Journal (this start, last 1500 lines)"; journalctl -b --no-pager -o short-monotonic 2>&1 | tail -n 1500
+  } >"$REPORT.tmp" 2>&1
+  mv -f "$REPORT.tmp" "$REPORT"
   sync
 }
 
 echo "Checking the new system ($version, group $active) before keeping it"
+rm -f "$REPORT"
 
-deadline=$(( $(date +%s) + TIMEOUT ))
+deadline=$(( $(mono) + TIMEOUT ))
 alfad_ok=0
-while [ "$(date +%s)" -lt "$deadline" ]; do
+while [ "$(mono)" -lt "$deadline" ]; do
   if curl -fsS --max-time 5 "$HEALTH_URL" 2>/dev/null | grep -q '"status":"ok"'; then
     alfad_ok=1
     break
@@ -45,32 +88,45 @@ while [ "$(date +%s)" -lt "$deadline" ]; do
   sleep 3
 done
 
-desktop_ok=1
-# The machine shows NoCap Desktop when display-manager.service (greetd) is
-# linked and the system boots to the graphical target.
-if [ "$alfad_ok" -eq 1 ] && [ -L /etc/systemd/system/display-manager.service ] &&
+if [ "$alfad_ok" -eq 0 ]; then
+  echo "NoCapOS didn't answer within $TIMEOUT s; saving a report" >&2
+  save_report "NoCapOS didn't answer within $TIMEOUT seconds"
+  write_result false nocapos_not_responding ""
+  echo "The new system failed its check (nocapos_not_responding); going back to the previous one" >&2
+  systemctl reboot
+  exit 1
+fi
+
+# NoCapOS works: keep the new system now, before anything else can go
+# wrong (a restart from here on stays on it).
+if ! rugix-ctrl system commit; then
+  save_report "the new system couldn't be made the default"
+  write_result false commit_failed ""
+  echo "The new system couldn't be made the default; going back to the previous one" >&2
+  systemctl reboot
+  exit 1
+fi
+echo "NoCapOS answers: the new system is now the default"
+write_result true "" ""
+
+# The screen: reported, never a reason to go back. The machine shows NoCap
+# Desktop when display-manager.service (greetd) is linked and it boots to
+# the graphical target.
+warning=""
+if [ -L /etc/systemd/system/display-manager.service ] &&
   [ "$(systemctl get-default 2>/dev/null)" = graphical.target ]; then
-  desktop_ok=0
-  while [ "$(date +%s)" -lt "$deadline" ]; do
-    if systemctl is-active --quiet display-manager.service; then desktop_ok=1; break; fi
+  warning=desktop_not_starting
+  end=$(( $(mono) + DESKTOP_TIMEOUT ))
+  while [ "$(mono)" -lt "$end" ]; do
+    if systemctl is-active --quiet display-manager.service; then warning=""; break; fi
     if systemctl is-failed --quiet display-manager.service; then break; fi
     sleep 3
   done
 fi
-
-if [ "$alfad_ok" -eq 1 ] && [ "$desktop_ok" -eq 1 ]; then
-  if rugix-ctrl system commit; then
-    write_result true ""
-    echo "The new system is healthy and is now the default"
-    exit 0
-  fi
-  reason="commit_failed"
-elif [ "$alfad_ok" -eq 0 ]; then
-  reason="nocapos_not_responding"
-else
-  reason="desktop_not_starting"
+if [ -n "$warning" ]; then
+  echo "The screen's sign-in didn't start; NoCapOS keeps the new system and says so in Glow Up" >&2
+  save_report "the screen's sign-in didn't start (the new system was kept)"
 fi
-
-write_result false "$reason"
-echo "The new system failed its check ($reason); going back to the previous one" >&2
-systemctl reboot
+write_result true "" "$warning"
+echo "The new system is healthy and is now the default"
+exit 0

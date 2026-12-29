@@ -61,6 +61,8 @@ type osStatus struct {
 	Outcome   string             `json:"outcome,omitempty"`
 	Reason    string             `json:"reason,omitempty"`
 	BootCheck *osimage.BootCheck `json:"boot_check,omitempty"`
+	// Report: a report of a failed start is saved (GET .../os/report).
+	Report bool `json:"report,omitempty"`
 }
 
 func (s *Server) osStatus(ctx context.Context) osStatus {
@@ -101,6 +103,7 @@ func (s *Server) osStatus(ctx context.Context) osStatus {
 	}
 	st.BootCheck = o.upd.BootCheck()
 	st.Outcome, st.Reason = osimage.Outcome(st.State, info.Version, slots, st.BootCheck)
+	st.Report = o.upd.HasReport()
 	return st
 }
 
@@ -124,8 +127,17 @@ func (s *Server) osCheck(ctx context.Context) {
 }
 
 func (s *Server) osGet(w http.ResponseWriter, r *http.Request) {
-	if s.osImg != nil && r.URL.Query().Get("refresh") != "" {
-		s.osCheck(r.Context())
+	if s.osImg != nil {
+		s.osImg.mu.Lock()
+		never := s.osImg.checked.IsZero()
+		s.osImg.mu.Unlock()
+		// Never checked yet (NoCapOS just started): check now, so the page
+		// never says "up to date" without having looked.
+		if never || r.URL.Query().Get("refresh") != "" {
+			ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+			s.osCheck(ctx)
+			cancel()
+		}
 	}
 	writeJSON(w, http.StatusOK, s.osStatus(r.Context()))
 }
@@ -201,6 +213,22 @@ func (s *Server) osRestart(w http.ResponseWriter, r *http.Request) {
 			s.Log.Error("restart into the new system", "err", err)
 		}
 	}()
+}
+
+// osReport is the last system update's report as a text file the owner can
+// keep or pass on. Nothing is sent anywhere.
+func (s *Server) osReport(w http.ResponseWriter, r *http.Request) {
+	if s.osImg == nil {
+		writeError(w, http.StatusNotFound, "not_image", "This NoCapOS isn't an image install.")
+		return
+	}
+	b := s.osImg.upd.Report(r.Context())
+	name := "nocapos-update-report-" + time.Now().UTC().Format("20060102-150405") + ".txt"
+	s.audit(r, userFrom(r.Context()).ID, "system.os_report", name, true, "")
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(b)
 }
 
 func (s *Server) osDismiss(w http.ResponseWriter, r *http.Request) {
@@ -309,6 +337,9 @@ func (s *Server) osAutoInstall(ctx context.Context, m *osimage.Manifest) {
 
 // osNotifyOutcome tells everyone once how an update went after its restart.
 func (s *Server) osNotifyOutcome(ctx context.Context) {
+	// Back from a new system that never reached its check: keep what its
+	// journal says, so Glow Up can name the reason.
+	s.osImg.upd.SaveTrialReport(ctx)
 	// Give the health check its time first.
 	for i := 0; i < 60; i++ {
 		st := s.osStatus(ctx)
@@ -329,7 +360,7 @@ func (s *Server) osNotifyOutcome(ctx context.Context) {
 				s.add(ctx, notify.Notification{
 					Key: "os-rolled-back:" + st.State.To, Kind: notify.KindUpdate, Level: "warning",
 					Title: "The update to " + st.State.To + " was undone",
-					Body:  "The new system didn't start properly, so NoCapOS went back to " + s.osImg.info.Version + ". Nothing was lost.",
+					Body:  "The new system didn't start properly, so NoCapOS went back to " + s.osImg.info.Version + ". Nothing was lost. Glow Up shows why and can try again.",
 					GenZ: &notify.Variant{Title: "Update to " + st.State.To + " got undone",
 						Body: "The new system didn't come up right, so NoCapOS went back to " + s.osImg.info.Version + ". Nothing's lost."},
 					Icon: "settings", Action: &notify.Action{App: "settings", Props: map[string]any{"section": "update"}},

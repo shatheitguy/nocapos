@@ -82,8 +82,8 @@ reboot_vm() { vssh 'systemctl reboot' || true; wait_vm_exit 180; start_vm; }
 group() { vssh "rugix-ctrl system info --json" | tr -d ' \n' | sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p"; }
 marker() { vssh 'cat /usr/lib/nocapos/test-marker'; }
 wait_boot_check() {
-  # nocapos-boot-check.service is part of startup: wait until startup is done.
-  vssh 'timeout 600 systemctl is-system-running --wait' >/dev/null 2>&1 || true
+  # nocapos-boot-check.service runs beside start-up: wait for its record.
+  vssh 'for i in $(seq 1 200); do grep -q "\"ok\":true" /var/lib/nocapos/os-boot-check.json 2>/dev/null && exit 0; sleep 5; done; exit 1' || true
 }
 
 # Range requests, like GitHub release downloads: Rugix fetches only what it needs.
@@ -163,12 +163,14 @@ vssh 'rugix-ctrl system reboot --spare' || true
 wait_vm_exit 180; start_vm
 # The trial system boots, its health check fails (NoCapOS never answers) and
 # it restarts into B by itself; -no-reboot turns that restart into an exit.
-wait_vm_exit 900
+wait_vm_exit 1200
 start_vm; wait_ssh 600 || fail "no SSH after the rollback"
 [ "$(marker)" = next ] || fail "didn't go back to the previous system (marker $(marker))"
 [ "$(group activeGroup)" = b ] && [ "$(group defaultGroup)" = b ] || fail "boot groups wrong after the rollback"
 vssh 'cat /var/lib/nocapos/os-boot-check.json' | tee "$WORK/rollback.json" | grep -q '"ok":false' || fail "the failed check wasn't recorded"
 grep -q nocapos_not_responding "$WORK/rollback.json" || fail "unexpected rollback reason"
+grep -q '"report":"os-boot-report.txt"' "$WORK/rollback.json" || fail "the failed check saved no report"
+vssh 'head -n 20 /var/lib/nocapos/os-boot-report.txt' || fail "no report of the failed start"
 echo "the broken update was rolled back and recorded"
 
 log "All QEMU checks passed"

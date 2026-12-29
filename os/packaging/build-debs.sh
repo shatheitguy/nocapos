@@ -164,7 +164,7 @@ build_image() {
   local stage="$WORK/nocapos-image"
   mkdir -p "$stage/DEBIAN"
   copy_root "$PKG/nocapos-image" "$stage"
-  chmod 755 "$stage"/usr/lib/nocapos/* "$stage"/etc/rugix/hooks/boot/post-init/*
+  chmod 755 "$stage"/usr/lib/nocapos/* "$stage"/etc/rugix/hooks/boot/post-init/* "$stage"/usr/share/initramfs-tools/scripts/*/*
   docs nocapos-image "$stage"
   cat >"$stage/DEBIAN/control" <<EOF
 Package: nocapos-image

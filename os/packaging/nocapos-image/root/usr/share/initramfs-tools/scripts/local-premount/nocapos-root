@@ -1,0 +1,74 @@
+#!/bin/sh
+# nocapos-root: start the system that belongs to the boot partition GRUB
+# started from. GRUB passes nocap.bootpart=2 (system A, partition 4) or 3
+# (system B, partition 5). The root= that Rugix writes for an update can name
+# the wrong partition on drives laid out by the installer disc: their BIOS
+# boot partition (7) comes first on the disk, and Rugix Ctrl counts the
+# partitions in disk order, so the update's root= named the running system
+# (A) instead of the new one (B), and the new system never started. Here the
+# system partition is picked by its number, on the same disk as root=.
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "${1:-}" in prereqs) prereqs; exit 0 ;; esac
+
+T="${NOCAP_ROOT_TEST:-}" # a fake /sys, /dev, /proc and /conf for tests
+say() { echo "<4>nocapos-root: $*" >/dev/kmsg 2>/dev/null || echo "nocapos-root: $*"; }
+# Only shell built-ins and klibc's tools (cat, readlink, sleep) here: the
+# start-up may have no busybox (no tr, basename, dirname, readlink -f).
+
+read -r cmdline <"$T/proc/cmdline"
+bootpart=""
+for arg in $cmdline; do
+	case "$arg" in nocap.bootpart=*) bootpart="${arg#nocap.bootpart=}" ;; esac
+done
+case "$bootpart" in
+	2) want=4 ;;
+	3) want=5 ;;
+	*) exit 0 ;;
+esac
+
+# root= may still be PARTUUID=/UUID= here (this runs before the start-up
+# waits for it): wait for the disk (up to 60 s), then name the partition.
+case "${ROOT:-}" in
+	PARTUUID=*) link="$T/dev/disk/by-partuuid/${ROOT#PARTUUID=}" ;;
+	UUID=*) link="$T/dev/disk/by-uuid/${ROOT#UUID=}" ;;
+	/dev/*) link="$T$ROOT" ;;
+	*) say "boot partition $bootpart; root=${ROOT:-} isn't a partition ID"; exit 0 ;;
+esac
+i=0
+while [ ! -e "$link" ] && [ "$i" -lt 60 ]; do
+	sleep 1
+	i=$((i + 1))
+done
+name="$link"
+if [ -L "$link" ]; then
+	name="$(readlink "$link" 2>/dev/null)"
+fi
+name="${name##*/}"
+if [ -z "$name" ] || [ ! -e "$T/sys/class/block/$name/partition" ]; then
+	say "boot partition $bootpart; can't tell which partition root=${ROOT:-} is ($link -> $name)"
+	exit 0
+fi
+read -r have <"$T/sys/class/block/$name/partition"
+if [ "$have" = "$want" ]; then
+	say "boot partition $bootpart starts system partition $want (/dev/$name)"
+	exit 0
+fi
+
+disk=""
+for d in "$T"/sys/block/*; do
+	[ -e "$d/$name" ] && disk="${d##*/}"
+done
+for p in "$T"/sys/block/"$disk"/*/partition; do
+	[ -e "$p" ] || continue
+	read -r n <"$p"
+	[ "$n" = "$want" ] || continue
+	part="${p%/partition}"
+	part="${part##*/}"
+	[ -b "$T/dev/$part" ] || [ -n "$T" ] || continue
+	say "boot partition $bootpart starts system partition $want (/dev/$part), not /dev/$name (partition $have)"
+	echo "ROOT=/dev/$part" >>"$T/conf/param.conf"
+	exit 0
+done
+say "boot partition $bootpart: no partition $want on $disk next to /dev/$name"
+exit 0

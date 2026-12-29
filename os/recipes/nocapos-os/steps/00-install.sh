@@ -104,10 +104,18 @@ case "$TARGET" in
     cp -L /initrd.img "$BOOT_DIR/initrd.img"
     cfg="$BOOT_DIR/grub.cfg"
     [ -f "$cfg" ] || { echo "missing $cfg (from core/debian-grub-setup)" >&2; exit 1; }
+    # nocap.bootpart: the boot partition GRUB started from, so the start-up
+    # picks the matching system partition (initramfs nocapos-root; Rugix's
+    # root= can name the wrong one on drives from the installer disc).
     if ! grep -q ' splash' "$cfg"; then
       sed -i "s|^linux /vmlinuz \${rugpi_bootargs}\$|linux /vmlinuz \${rugpi_bootargs} $ARGS|" "$cfg"
     fi
+    if ! grep -q 'nocap.bootpart=' "$cfg"; then
+      sed -i "s|^\(linux /vmlinuz \${rugpi_bootargs} .*\)\$|\1 nocap.bootpart=\${rugpi_bootpart}|" "$cfg"
+    fi
     grep -q ' splash' "$cfg" || { echo "couldn't add the boot arguments to $cfg" >&2; exit 1; }
+    grep -q 'nocap.bootpart=\${rugpi_bootpart}' "$cfg" || { echo "couldn't add nocap.bootpart to $cfg" >&2; exit 1; }
+    [ -x /usr/share/initramfs-tools/scripts/local-premount/nocapos-root ] || { echo "nocapos-root (initramfs) is missing" >&2; exit 1; }
     ;;
   pi)
     fw=/boot/firmware

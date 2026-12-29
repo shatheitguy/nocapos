@@ -5,7 +5,7 @@ name: NoCapOS image
 # rollback test. See os/README.md.
 on:
   pull_request:
-    paths: ['os/**', '.github/workflows/os.yml', 'backend/cmd/nocap-installer/**', 'backend/internal/installer/**']
+    paths: ['os/**', '.github/workflows/os.yml', 'backend/cmd/nocap-installer/**', 'backend/internal/installer/**', 'backend/cmd/nocap-vmtest/**', 'backend/internal/osimage/**']
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -47,9 +47,12 @@ jobs:
             os/recipes/*/steps/*.sh os/iso/initramfs/build-initrd.sh os/iso/make-disc.sh
           shellcheck -S warning -s sh os/iso/initramfs/nocaplive
           shellcheck -S warning -s sh os/packaging/nocapos-image/root/usr/lib/nocapos/* \
-            os/packaging/nocapos-image/root/etc/rugix/hooks/boot/post-init/*
+            os/packaging/nocapos-image/root/etc/rugix/hooks/boot/post-init/* \
+            os/packaging/nocapos-image/root/usr/share/initramfs-tools/scripts/local-premount/*
       - name: etc-sync account merge
         run: bash os/test/etc-sync-test.sh
+      - name: The start-up picks the system of the boot partition (nocapos-root)
+        run: bash os/test/nocapos-root-test.sh
 
   # The installer disc's start, quickly: a disc around a stand-in kernel
   # starts as a DVD, a raw-written stick and a file-copied stick, with UEFI
@@ -147,6 +150,33 @@ jobs:
         run: |
           bash os/scripts/build.sh image pc
           bash os/scripts/build.sh bundle pc
+
+      # The start-up picks the system partition of the boot partition GRUB
+      # started from (nocap.bootpart + initramfs nocapos-root, os/README.md).
+      - name: Boot partition checks (nocap.bootpart, nocapos-root in the initrd)
+        run: |
+          start="$(sfdisk -d os/build/pc.img | awk -F'[=,]' '/img2 :/ {gsub(/ /,""); print $2}')"
+          sudo mkdir -p /mnt/nocap-boot
+          sudo mount -o ro,loop,offset=$((start * 512)) os/build/pc.img /mnt/nocap-boot
+          cat /mnt/nocap-boot/grub.cfg
+          grep -q 'nocap.bootpart=${rugpi_bootpart}' /mnt/nocap-boot/grub.cfg
+          command -v unmkinitramfs >/dev/null || sudo apt-get install -y -qq initramfs-tools-core zstd >/dev/null
+          rm -rf /tmp/nocap-initrd && unmkinitramfs /mnt/nocap-boot/initrd.img /tmp/nocap-initrd
+          sudo umount /mnt/nocap-boot
+          d="$(dirname "$(find /tmp/nocap-initrd -path '*scripts/local-premount/ORDER' | head -n 1)")"
+          ls -la "$d"; cat "$d/ORDER"
+          grep -q nocapos-root "$d/ORDER"
+
+      # This build's update bundle, for the upgrade test (a machine installed
+      # from the last release's disc updates to it).
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pc-bundle
+          path: |
+            os/build/pc.rugixb
+            os/build/pc.hash
+          compression-level: 0
+          retention-days: 3
 
       # Saved as soon as the image is built, so a failing step later doesn't
       # make the next run build every layer again.
@@ -252,6 +282,74 @@ jobs:
             os/build/iso-*/serial-*.log
             os/build/iso-*/target.sfdisk
             os/build/iso-*/auto/autoinstall.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  # Upgrade from the last release, the way owners update: a machine
+  # installed from the newest published release's installer disc updates to
+  # this build's bundle and restarts through Software Update; the new system
+  # must be kept (active and default switched, the new version reported),
+  # NoCapOS must answer, the NoCap sign-in must come up and the Screen app's
+  # live stream must show the screen. Part of the release gate: os-release.yml
+  # publishes only when this whole workflow passed.
+  upgrade:
+    name: Upgrade from the last release (${{ matrix.firmware }})
+    needs: pc
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        firmware: [bios, uefi]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: QEMU, OVMF, KVM
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils ovmf mtools dosfstools xorriso >/dev/null
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          ls -la /dev/kvm || echo "no KVM: the test runs emulated"
+      - uses: actions/download-artifact@v4
+        with:
+          name: pc-bundle
+          path: os/build/new
+      - name: The last release's installer disc
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ inputs.ref }}
+        run: |
+          tag=""
+          for t in $(gh release list -L 40 --exclude-drafts --exclude-pre-releases --json tagName -q '.[].tagName'); do
+            [ "$t" = "$REF" ] && continue
+            if gh release view "$t" --json assets -q '.assets[].name' | grep -q '^nocapos-.*-amd64\.iso$'; then tag="$t"; break; fi
+          done
+          [ -n "$tag" ] || { echo "no published release has an installer disc"; exit 1; }
+          echo "Installing from $tag" | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p os/build/old
+          gh release download "$tag" -p 'nocapos-*-amd64.iso' -D os/build/old
+          ls -la os/build/old os/build/new
+      - name: Install the last release, update to this build, check the new system
+        env:
+          NEW_VERSION: ${{ inputs.version }}
+        run: bash os/test/upgrade-test.sh os/build/old/*.iso ${{ matrix.firmware }} os/build/new/pc.rugixb "${NEW_VERSION:-$(tr -d '[:space:]' <VERSION)}"
+      - name: Logs and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-test-${{ matrix.firmware }}
+          path: |
+            os/build/screenshots/
+            os/build/upgrade-*/serial-*.log
+            os/build/upgrade-*/diag-*.txt
+            os/build/upgrade-*/*.json
+            os/build/iso-*/serial-*.log
           if-no-files-found: ignore
           retention-days: 30
 
