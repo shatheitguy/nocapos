@@ -258,6 +258,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /api/v1/system/os/install", s.admin(s.osInstall))
 	mux.Handle("POST /api/v1/system/os/restart", s.admin(s.osRestart))
 	mux.Handle("POST /api/v1/system/os/dismiss", s.admin(s.osDismiss))
+	mux.Handle("GET /api/v1/system/os/report", s.admin(s.osReport))
 	mux.Handle("PUT /api/v1/system/os/settings", s.admin(s.osSettingsSet))
 	// Host control: network radios and power (admin only, audited).
 	mux.Handle("GET /api/v1/system/network", s.admin(s.networkState))

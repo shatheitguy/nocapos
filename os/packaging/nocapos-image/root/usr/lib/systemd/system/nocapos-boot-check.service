@@ -1,13 +1,17 @@
 [Unit]
 Description=NoCapOS: keep a just-updated system only when it works
 Documentation=https://github.com/shatheitguy/nocapos/blob/main/os/README.md
-After=nocapos.service multi-user.target
+# Ordered after nothing that can hang (Docker, the network, NoCapOS itself):
+# the check's own clock starts early in start-up, so a service that never
+# finishes starting still ends in a decision (and a report), never in a
+# trial system that is neither kept nor undone.
+After=basic.target
 Wants=nocapos.service
 
 [Service]
-Type=oneshot
+Type=exec
 ExecStart=/usr/lib/nocapos/health-commit
-TimeoutStartSec=15min
+TimeoutStopSec=30s
 
 [Install]
 WantedBy=multi-user.target

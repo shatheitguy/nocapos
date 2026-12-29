@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { tr, useT } from '../i18n';
-import { api } from '../api/client';
+import { api, getAccessToken } from '../api/client';
 import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
 import { confirmDialog } from '../state/confirm';
@@ -43,9 +43,18 @@ export interface OSUpdateState {
 
 export interface OSStatus {
   image: boolean;
-  info?: { target: string; version: string; channel: string; snapshot?: string };
+  info?: {
+    target: string;
+    version: string;
+    channel: string;
+    snapshot?: string;
+  };
   slots?: { active: string; default: string };
-  settings?: { channel: 'stable' | 'beta'; auto_security: boolean; auto_time: string };
+  settings?: {
+    channel: 'stable' | 'beta';
+    auto_security: boolean;
+    auto_time: string;
+  };
   latest?: OSManifest;
   available: boolean;
   security: boolean;
@@ -56,6 +65,37 @@ export interface OSStatus {
   running: boolean;
   outcome?: 'updated' | 'rolled_back' | 'checking';
   reason?: string;
+  boot_check?: {
+    ok: boolean;
+    version: string;
+    reason?: string;
+    warning?: string;
+    failed_units?: string[];
+    report?: string;
+  };
+  report?: boolean;
+}
+
+/** Saves the last update's report (a text file; nothing is sent anywhere). */
+async function saveReport(): Promise<string | null> {
+  const headers: Record<string, string> = {};
+  const token = getAccessToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const r = await fetch('/api/v1/system/os/report', {
+    headers,
+    credentials: 'same-origin',
+  });
+  if (!r.ok) return `HTTP ${r.status}`;
+  const name = /filename="?([^";]+)"?/.exec(r.headers.get('Content-Disposition') ?? '')?.[1] ?? 'nocapos-update-report.txt';
+  const href = URL.createObjectURL(await r.blob());
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 30_000);
+  return null;
 }
 
 const POLL_MS = 1500;
@@ -109,7 +149,10 @@ export function ImageGlowUp({ initial }: { initial: OSStatus }) {
     });
     if (!ok) return;
     setBusy(true);
-    const r = await api<OSStatus>('/api/v1/system/os/install', { method: 'POST', body: { version: m.version } });
+    const r = await api<OSStatus>('/api/v1/system/os/install', {
+      method: 'POST',
+      body: { version: m.version },
+    });
     setBusy(false);
     if (r.ok) setSt(r.data);
     else {
@@ -119,7 +162,11 @@ export function ImageGlowUp({ initial }: { initial: OSStatus }) {
   };
 
   const restart = async () => {
-    const ok = await confirmDialog({ title: t('gi.restartTitle'), message: t('gi.restartBody'), confirmLabel: t('gi.restartNow') });
+    const ok = await confirmDialog({
+      title: t('gi.restartTitle'),
+      message: t('gi.restartBody'),
+      confirmLabel: t('gi.restartNow'),
+    });
     if (!ok) return;
     setRestarting(true);
     const r = await api('/api/v1/system/os/restart', { method: 'POST' });
@@ -130,14 +177,19 @@ export function ImageGlowUp({ initial }: { initial: OSStatus }) {
   };
 
   const dismiss = async () => {
-    const r = await api<OSStatus>('/api/v1/system/os/dismiss', { method: 'POST' });
+    const r = await api<OSStatus>('/api/v1/system/os/dismiss', {
+      method: 'POST',
+    });
     if (r.ok) setSt(r.data);
   };
 
   const saveSettings = async (patch: Partial<NonNullable<OSStatus['settings']>>) => {
     const next = { ...st.settings!, ...patch };
     setSt({ ...st, settings: next });
-    const r = await api<OSStatus>('/api/v1/system/os/settings', { method: 'PUT', body: next });
+    const r = await api<OSStatus>('/api/v1/system/os/settings', {
+      method: 'PUT',
+      body: next,
+    });
     if (r.ok) setSt(r.data);
     else toast('error', t('gi.settingsFail'), r.error);
   };
@@ -146,6 +198,7 @@ export function ImageGlowUp({ initial }: { initial: OSStatus }) {
   const phase = st.state?.phase;
   const m = st.latest;
   const ready = phase === 'ready';
+  const undone = st.outcome === 'rolled_back' && !!st.state && !st.state.seen;
 
   let headline: string;
   let detail = '';
@@ -163,18 +216,31 @@ export function ImageGlowUp({ initial }: { initial: OSStatus }) {
     detail = t('gi.checkingNewBody');
   } else if (checking) {
     headline = t('gu.checking');
+  } else if (undone && !(st.available && m && m.version !== st.state?.to)) {
+    // Undone, and nothing newer than the failed version: say so plainly.
+    headline = t('gi.undoneTitle', { version: st.state?.to ?? '' });
+    detail = t('gi.undoneBody', { current: cur });
   } else if (st.available && m) {
     headline = m.security ? t('gi.secAvailable') : t('gi.available', { version: m.version });
     detail = m.security ? t('gi.secBody', { n: m.fixes?.length ?? 0 }) : t('gi.availableBody');
   } else if (st.check_error) {
     headline = t('sp.updCantCheck');
     detail = st.check_error;
+  } else if (!st.checked) {
+    headline = t('gi.notChecked');
+    detail = t('gi.notCheckedBody');
   } else {
     headline = t('gu.upToDate');
     detail = t('gi.upToDateBody', { version: cur });
   }
 
   const outcomeBanner = st.outcome && st.outcome !== 'checking' && st.state && !st.state.seen;
+  const units = st.boot_check?.failed_units?.length ? st.boot_check.failed_units.slice(0, 4).join(', ') : '';
+  const report = async () => {
+    const err = await saveReport();
+    if (err) toast('error', t('gi.reportFail'), err);
+    else toast('success', t('gi.reportSaved'));
+  };
 
   return (
     <div className="stack settings-page">
@@ -183,7 +249,13 @@ export function ImageGlowUp({ initial }: { initial: OSStatus }) {
         <div className="set-update-text">
           <b>{headline}</b>
           {detail && <span>{detail}</span>}
-          {st.checked && !installing && <small>{t('sp.updChecked', { time: new Date(st.checked).toLocaleString() })}</small>}
+          {st.checked && !installing && (
+            <small>
+              {t('sp.updChecked', {
+                time: new Date(st.checked).toLocaleString(),
+              })}
+            </small>
+          )}
         </div>
         <div className="btn-group">
           {ready ? (
@@ -192,7 +264,8 @@ export function ImageGlowUp({ initial }: { initial: OSStatus }) {
             </button>
           ) : installing ? null : st.available && m ? (
             <button type="button" className="pill small" disabled={busy} onClick={() => void install()}>
-              {busy ? <span className="spinner sm" /> : <Icon name="download" size={13} />} {m.security ? t('gi.installSec') : t('gi.install')}
+              {busy ? <span className="spinner sm" /> : <Icon name="download" size={13} />}{' '}
+              {undone && m.version === st.state?.to ? t('gi.tryAgain') : m.security ? t('gi.installSec') : t('gi.install')}
             </button>
           ) : (
             <button type="button" className="pill ghost small" disabled={checking} onClick={() => void check()}>
@@ -218,10 +291,27 @@ export function ImageGlowUp({ initial }: { initial: OSStatus }) {
           </div>
         )}
 
-        {outcomeBanner && st.outcome === 'updated' && (
+        {outcomeBanner && st.outcome === 'updated' && !st.boot_check?.warning && (
           <div className="set-update-result ok">
             <Icon name="check" size={15} />
             <span>{t('gi.updated', { version: st.state!.to })}</span>
+            <button type="button" className="ghost small" onClick={() => void dismiss()}>
+              {t('gi.ok')}
+            </button>
+          </div>
+        )}
+        {outcomeBanner && st.outcome === 'updated' && !!st.boot_check?.warning && (
+          <div className="set-update-result bad">
+            <Icon name="alert" size={15} />
+            <span>
+              {t('gi.updatedWarnDesk', { version: st.state!.to })}
+              {units && <small className="set-update-err">{t('gi.failedUnits', { units })}</small>}
+            </span>
+            {st.report && (
+              <button type="button" className="ghost small" onClick={() => void report()}>
+                {t('gi.saveReport')}
+              </button>
+            )}
             <button type="button" className="ghost small" onClick={() => void dismiss()}>
               {t('gi.ok')}
             </button>
@@ -233,7 +323,13 @@ export function ImageGlowUp({ initial }: { initial: OSStatus }) {
             <span>
               {t('gi.rolledBack', { version: st.state!.to, current: cur })}
               <small className="set-update-err">{t(reasonKey[st.reason ?? ''] ?? 'gi.reasonBoot')}</small>
+              {units && <small className="set-update-err">{t('gi.failedUnits', { units })}</small>}
             </span>
+            {st.report && (
+              <button type="button" className="ghost small" onClick={() => void report()}>
+                {t('gi.saveReport')}
+              </button>
+            )}
             <button type="button" className="ghost small" onClick={() => void dismiss()}>
               {t('gi.ok')}
             </button>
@@ -307,7 +403,12 @@ export function ImageGlowUp({ initial }: { initial: OSStatus }) {
               </label>
             )}
           </div>
-          <p className="muted small glowup-note">{t('gi.aboutImage', { version: cur, snapshot: st.info?.snapshot?.slice(0, 8) ?? '' })}</p>
+          <p className="muted small glowup-note">
+            {t('gi.aboutImage', {
+              version: cur,
+              snapshot: st.info?.snapshot?.slice(0, 8) ?? '',
+            })}
+          </p>
         </div>
       )}
     </div>
