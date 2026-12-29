@@ -132,6 +132,16 @@ collect() {
     echo "### failed units (this boot)"; systemctl --failed --no-pager 2>&1
     echo "### lsblk"; lsblk -o NAME,SIZE,FSTYPE,LABEL,PARTLABEL,MOUNTPOINTS 2>&1
     echo "### cmdline"; cat /proc/cmdline
+    echo "### partitions"; blkid 2>&1; sfdisk -d /dev/vda 2>&1
+    echo "### startup partition"; ls -la /run/rugix/mounts/config /run/rugix/mounts/config/rugpi 2>&1
+    for f in /run/rugix/mounts/config/rugpi/*.grubenv; do echo "--- $f"; tr -d "#" <"$f" | grep -a "="; done
+    for p in 2 3; do
+      mkdir -p /run/bootinfo$p; mount -o ro /dev/vda$p /run/bootinfo$p 2>&1 || continue
+      echo "### boot partition $p"; ls -la /run/bootinfo$p
+      echo "--- grub.cfg"; cat /run/bootinfo$p/grub.cfg
+      for f in /run/bootinfo$p/*.grubenv; do echo "--- $f"; tr -d "#" <"$f" | grep -a "="; done
+      umount /run/bootinfo$p
+    done
     for b in -2 -1 0; do
       echo "### journal boot $b: problems"
       journalctl -b "$b" -p warning --no-pager -o short-monotonic 2>&1 | tail -n 400
