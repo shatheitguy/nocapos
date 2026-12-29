@@ -148,6 +148,7 @@ collect() {
       echo "### journal boot $b: health check, NoCapOS, desktop"
       journalctl -b "$b" --no-pager -o short-monotonic -u nocapos-boot-check -u nocapos -u greetd -u display-manager 2>&1 | tail -n 300
     done
+    echo "### this start: kernel and initramfs"; journalctl -b 0 -k --no-pager -o short-monotonic 2>&1 | grep -a -i -e nocapos -e "rugix" -e "root" | head -n 60
     echo "### journal previous boot (full, last 3000 lines)"; journalctl -b -1 --no-pager -o short-monotonic 2>&1 | tail -n 3000
   ' >"$WORK/diag-$tag.txt" 2>&1 || echo "(diagnostics incomplete: $?)"
   echo "saved $WORK/diag-$tag.txt ($(wc -l <"$WORK/diag-$tag.txt") lines)"

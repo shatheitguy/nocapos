@@ -11,6 +11,8 @@ PREREQ=""
 prereqs() { echo "$PREREQ"; }
 case "${1:-}" in prereqs) prereqs; exit 0 ;; esac
 
+say() { echo "<4>nocapos-root: $*" >/dev/kmsg 2>/dev/null || echo "nocapos-root: $*"; }
+
 bootpart=""
 for arg in $(cat /proc/cmdline); do
 	case "$arg" in nocap.bootpart=*) bootpart="${arg#nocap.bootpart=}" ;; esac
@@ -21,11 +23,23 @@ case "$bootpart" in
 	*) exit 0 ;;
 esac
 
-dev="$(readlink -f "${ROOT:-}" 2>/dev/null)"
+# root= may still be PARTUUID=/UUID= here, or already the device.
+case "${ROOT:-}" in
+	PARTUUID=*) dev="/dev/disk/by-partuuid/$(echo "${ROOT#PARTUUID=}" | tr 'A-F' 'a-f')" ;;
+	UUID=*) dev="/dev/disk/by-uuid/${ROOT#UUID=}" ;;
+	*) dev="${ROOT:-}" ;;
+esac
+dev="$(readlink -f "$dev" 2>/dev/null)"
 name="${dev##*/}"
-[ -n "$name" ] && [ -e "/sys/class/block/$name/partition" ] || exit 0
+if [ -z "$name" ] || [ ! -e "/sys/class/block/$name/partition" ]; then
+	say "boot partition $bootpart; can't tell which partition root=${ROOT:-} is ($dev)"
+	exit 0
+fi
 have="$(cat "/sys/class/block/$name/partition")"
-[ "$have" = "$want" ] && exit 0
+if [ "$have" = "$want" ]; then
+	say "boot partition $bootpart starts system partition $want ($dev)"
+	exit 0
+fi
 
 disk="$(basename "$(readlink -f "/sys/class/block/$name/..")")"
 for p in /sys/class/block/"$disk"/*/partition; do
@@ -33,8 +47,9 @@ for p in /sys/class/block/"$disk"/*/partition; do
 	[ "$(cat "$p")" = "$want" ] || continue
 	part="$(basename "$(dirname "$p")")"
 	[ -b "/dev/$part" ] || continue
-	echo "nocapos: boot partition $bootpart starts system partition $want (/dev/$part), not partition $have" >/dev/kmsg 2>/dev/null || true
+	say "boot partition $bootpart starts system partition $want (/dev/$part), not $dev (partition $have)"
 	echo "ROOT=/dev/$part" >>/conf/param.conf
 	exit 0
 done
+say "boot partition $bootpart: no partition $want next to $dev"
 exit 0

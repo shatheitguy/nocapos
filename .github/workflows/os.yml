@@ -149,6 +149,22 @@ jobs:
           bash os/scripts/build.sh image pc
           bash os/scripts/build.sh bundle pc
 
+      # The start-up picks the system partition of the boot partition GRUB
+      # started from (nocap.bootpart + initramfs nocapos-root, os/README.md).
+      - name: Boot partition checks (nocap.bootpart, nocapos-root in the initrd)
+        run: |
+          start="$(sfdisk -d os/build/pc.img | awk -F'[=,]' '/img2 :/ {gsub(/ /,""); print $2}')"
+          sudo mkdir -p /mnt/nocap-boot
+          sudo mount -o ro,loop,offset=$((start * 512)) os/build/pc.img /mnt/nocap-boot
+          cat /mnt/nocap-boot/grub.cfg
+          grep -q 'nocap.bootpart=${rugpi_bootpart}' /mnt/nocap-boot/grub.cfg
+          command -v unmkinitramfs >/dev/null || sudo apt-get install -y -qq initramfs-tools-core zstd >/dev/null
+          rm -rf /tmp/nocap-initrd && unmkinitramfs /mnt/nocap-boot/initrd.img /tmp/nocap-initrd
+          sudo umount /mnt/nocap-boot
+          d="$(dirname "$(find /tmp/nocap-initrd -path '*scripts/local-premount/ORDER' | head -n 1)")"
+          ls -la "$d"; cat "$d/ORDER"
+          grep -q nocapos-root "$d/ORDER"
+
       # This build's update bundle, for the upgrade test (a machine installed
       # from the last release's disc updates to it).
       - uses: actions/upload-artifact@v4
