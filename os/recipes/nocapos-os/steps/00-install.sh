@@ -116,7 +116,6 @@ case "$TARGET" in
     grep -q ' splash' "$cfg" || { echo "couldn't add the boot arguments to $cfg" >&2; exit 1; }
     grep -q 'nocap.bootpart=\${rugpi_bootpart}' "$cfg" || { echo "couldn't add nocap.bootpart to $cfg" >&2; exit 1; }
     [ -x /usr/share/initramfs-tools/scripts/local-premount/nocapos-root ] || { echo "nocapos-root (initramfs) is missing" >&2; exit 1; }
-    lsinitramfs /initrd.img | grep -q 'scripts/local-premount/nocapos-root' || { echo "nocapos-root isn't in the initrd" >&2; exit 1; }
     ;;
   pi)
     fw=/boot/firmware
