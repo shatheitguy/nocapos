@@ -1,0 +1,40 @@
+#!/bin/sh
+# nocapos-root: start the system that belongs to the boot partition GRUB
+# started from. GRUB passes nocap.bootpart=2 (system A, partition 4) or 3
+# (system B, partition 5). The root= that Rugix writes for an update can name
+# the wrong partition on drives laid out by the installer disc: their BIOS
+# boot partition (7) comes first on the disk, and Rugix Ctrl counts the
+# partitions in disk order, so the update's root= named the running system
+# (A) instead of the new one (B), and the new system never started. Here the
+# system partition is picked by its number, on the same disk as root=.
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "${1:-}" in prereqs) prereqs; exit 0 ;; esac
+
+bootpart=""
+for arg in $(cat /proc/cmdline); do
+	case "$arg" in nocap.bootpart=*) bootpart="${arg#nocap.bootpart=}" ;; esac
+done
+case "$bootpart" in
+	2) want=4 ;;
+	3) want=5 ;;
+	*) exit 0 ;;
+esac
+
+dev="$(readlink -f "${ROOT:-}" 2>/dev/null)"
+name="${dev##*/}"
+[ -n "$name" ] && [ -e "/sys/class/block/$name/partition" ] || exit 0
+have="$(cat "/sys/class/block/$name/partition")"
+[ "$have" = "$want" ] && exit 0
+
+disk="$(basename "$(readlink -f "/sys/class/block/$name/..")")"
+for p in /sys/class/block/"$disk"/*/partition; do
+	[ -e "$p" ] || continue
+	[ "$(cat "$p")" = "$want" ] || continue
+	part="$(basename "$(dirname "$p")")"
+	[ -b "/dev/$part" ] || continue
+	echo "nocapos: boot partition $bootpart starts system partition $want (/dev/$part), not partition $have" >/dev/kmsg 2>/dev/null || true
+	echo "ROOT=/dev/$part" >>/conf/param.conf
+	exit 0
+done
+exit 0

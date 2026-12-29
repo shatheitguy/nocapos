@@ -2,27 +2,26 @@ name: NoCapOS upgrade from a release
 
 # A machine installed from a published release's installer disc updates to
 # a newer system (os/test/upgrade-test.sh): to another published release,
-# through Software Update exactly as the owner does.
+# through Software Update exactly as the owner does. By hand; the release
+# gate (os.yml's "upgrade" job) updates the last release to the build itself.
 on:
-  pull_request:
-    paths: ['os/test/upgrade-test.sh', 'backend/cmd/nocap-vmtest/**', '.github/workflows/os-upgrade.yml']
   workflow_dispatch:
     inputs:
       from:
-        description: release whose installer disc is installed (empty = the newest with one)
+        description: release whose installer disc is installed
         type: string
-        default: ''
+        required: true
       to:
         description: release to update to through Software Update
         type: string
-        default: v0.16.0
+        required: true
 
 permissions:
   contents: read
 
 jobs:
   upgrade:
-    name: Upgrade ${{ inputs.from || 'v0.15.0' }} -> ${{ inputs.to || 'v0.16.0' }} (${{ matrix.firmware }})
+    name: Upgrade ${{ inputs.from }} -> ${{ inputs.to }} (${{ matrix.firmware }})
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
@@ -45,13 +44,13 @@ jobs:
       - name: The older release's installer disc
         env:
           GH_TOKEN: ${{ github.token }}
-          FROM: ${{ inputs.from || 'v0.15.0' }}
+          FROM: ${{ inputs.from }}
         run: |
           mkdir -p os/build/old
           gh release download "$FROM" -p 'nocapos-*-amd64.iso' -D os/build/old
           ls -la os/build/old
       - name: Install the old release, update it, check the new system
-        run: bash os/test/upgrade-test.sh os/build/old/*.iso ${{ matrix.firmware }} "release:${{ inputs.to || 'v0.16.0' }}"
+        run: bash os/test/upgrade-test.sh os/build/old/*.iso ${{ matrix.firmware }} "release:${{ inputs.to }}"
       - name: Logs
         if: always()
         uses: actions/upload-artifact@v4

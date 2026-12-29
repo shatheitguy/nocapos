@@ -191,8 +191,11 @@ wait_sign_in 600 || fail "the old system's sign-in screen didn't come up"
 before="$(os_status "")"
 old="$(echo "$before" | jget 'd["info"]["version"]')"
 old_active="$(echo "$before" | jget 'd["slots"]["active"]')"
-echo "old system: NoCapOS $old, active system $old_active"
-[ "$old" != "$new" ] || fail "the installed system is already $new"
+old_built="$(echo "$before" | jget 'd["info"].get("built")')"
+echo "old system: NoCapOS $old (built $old_built), active system $old_active"
+# A test build of an unreleased change has the last release's version: then
+# the system's build time tells the two apart.
+[ "$old" != "$new" ] || echo "note: the installed system already says $new; checking the build time instead"
 
 # ---- 3. the update ----------------------------------------------------------------------
 case "$target" in
@@ -283,6 +286,8 @@ if [ "$outcome" != updated ]; then
   fail "the update to $new was undone: reason '$(echo "$st" | jget 'd.get("reason")')', boot check $(echo "$st" | jget 'd.get("boot_check")'); see diag-after.txt"
 fi
 [ "$running_version" = "$new" ] || fail "running $running_version, expected $new"
+running_built="$(echo "$st" | jget 'd["info"].get("built")')"
+[ "$running_built" != "$old_built" ] || fail "still the old system (built $running_built)"
 active="$(echo "$st" | jget 'd["slots"]["active"]')"
 default="$(echo "$st" | jget 'd["slots"]["default"]')"
 [ "$active" != "$old_active" ] || fail "the active system didn't switch ($active)"
