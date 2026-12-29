@@ -29,6 +29,13 @@ case "${ROOT:-}" in
 	UUID=*) dev="/dev/disk/by-uuid/${ROOT#UUID=}" ;;
 	*) dev="${ROOT:-}" ;;
 esac
+# This runs before the start-up waits for root= (mount_premount), so the
+# disk may not be there yet: wait for it (up to 60 s).
+i=0
+while [ -n "$dev" ] && [ ! -e "$dev" ] && [ "$i" -lt 300 ]; do
+	sleep 0.2 2>/dev/null || sleep 1
+	i=$((i + 1))
+done
 dev="$(readlink -f "$dev" 2>/dev/null)"
 name="${dev##*/}"
 if [ -z "$name" ] || [ ! -e "/sys/class/block/$name/partition" ]; then
